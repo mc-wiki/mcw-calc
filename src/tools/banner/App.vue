@@ -10,6 +10,7 @@ import {
   CdxTable,
   CdxTextInput,
   CdxToggleButtonGroup,
+  TableRowIdentifier,
 } from '@wikimedia/codex'
 import {
   cdxIconAlert,
@@ -22,7 +23,7 @@ import {
   cdxIconTrash,
   cdxIconUpTriangle,
 } from '@wikimedia/codex-icons'
-import { onMounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CalcField from '@/components/CalcField.vue'
 import { colorMap, colorRgbMap } from '@/utils/color/java'
@@ -43,6 +44,7 @@ interface Pattern {
   id: number
   name: keyof typeof patternName
   color: Color
+  key?: number
 }
 
 const patternId: (keyof typeof patternName)[] = [
@@ -213,8 +215,31 @@ const activePatterns = useLocalStorage<Pattern[]>('mcwBannerActivePatterns', [
     id: 0,
     name: 'mojang',
     color: 'black',
+    key: 1,
   },
 ])
+function nextPatternKey() {
+  return activePatterns.value.reduce((max, pattern) => Math.max(max, pattern.key ?? 0), 0) + 1
+}
+function ensurePatternKeys(patterns: Pattern[]) {
+  let maxKey = patterns.reduce(
+    (max, pattern) => (typeof pattern.key === 'number' ? Math.max(max, pattern.key) : max),
+    0,
+  )
+  return patterns.map((pattern) =>
+    typeof pattern.key === 'number' ? pattern : { ...pattern, key: ++maxKey },
+  )
+}
+// migrate
+activePatterns.value = ensurePatternKeys(activePatterns.value)
+
+const tableData = computed(() =>
+  activePatterns.value.map((pattern) => ({
+    ...pattern,
+    [TableRowIdentifier]: pattern.key ?? pattern.id,
+  })),
+)
+
 function updatePattern(index: number, pattern: keyof typeof patternName) {
   const workingPatterns = activePatterns.value.slice()
   workingPatterns[index].name = pattern
@@ -232,6 +257,7 @@ function deletePattern(index: number) {
         id: 0,
         name: 'mojang',
         color: 'black',
+        key: nextPatternKey(),
       },
     ]
   } else {
@@ -263,11 +289,13 @@ function newLayer() {
       id: 0,
       name: 'mojang',
       color: 'black',
+      key: nextPatternKey(),
     })
   } else {
     activePatterns.value.push({
       ...activePatterns.value[activePatterns.value.length - 1],
       id: activePatterns.value.length,
+      key: nextPatternKey(),
     })
   }
 
@@ -370,6 +398,7 @@ function decodeShareCode(code: string) {
       id: patterns.length,
       name: patternId,
       color: colorSequence[colorIndex],
+      key: patterns.length + 1,
     })
   }
 
@@ -626,7 +655,7 @@ onMounted(() => {
     }
   } else {
     if (activePatternsParam) {
-      activePatterns.value = JSON.parse(activePatternsParam)
+      activePatterns.value = ensurePatternKeys(JSON.parse(activePatternsParam))
     }
     if (baseColorParam) {
       baseColor.value = baseColorParam as Color
@@ -666,7 +695,7 @@ onMounted(() => {
             class="min-h-full"
             :caption="t('banner.layers')"
             :use-row-headers="true"
-            :data="activePatterns"
+            :data="tableData"
             :columns="
               activePatterns.length === 0
                 ? []

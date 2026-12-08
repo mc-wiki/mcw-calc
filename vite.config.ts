@@ -12,7 +12,7 @@ const input = globSync('./src/tools/*/index.html', {
   posix: true,
 })
   .map((path) => `./${path}`)
-  .reduce((acc, path) => {
+  .reduce<Record<string, string>>((acc, path) => {
     const key = path.match(/src\/tools\/(.+)\/index\.html/)![1]
     acc[key] = path
     return acc
