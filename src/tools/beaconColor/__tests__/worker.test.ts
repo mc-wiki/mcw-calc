@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { getDyeMixIndex } from '@/utils/color/dyeMix'
 import { colorMap } from '@/utils/color/java'
+import bedrockPrecisionRecipes from '../bedrockPrecisionRecipes.json'
 import { findBeamMatches } from '../worker'
 
 // Replay each channel independently, preserving fractions until the final color.
@@ -14,6 +15,14 @@ function replay(sequence: Color[], edition: Edition = 'java') {
   const palette = { ...colorMap, white: edition === 'bedrock' ? 0xf0f0f0 : colorMap.white }
   const channels = [16, 8, 0].map((shift) => {
     const channel = (glass: Color) => (palette[glass] >> shift) & 0xff
+    if (edition === 'bedrock') {
+      const start = first === 'white' ? 1 : Math.fround(channel(first) / 255)
+      const beam = rest.reduce(
+        (previous, glass) => Math.fround(previous + Math.fround(channel(glass) / 255)) * 0.5,
+        start,
+      )
+      return Math.trunc(Math.fround(beam * 255))
+    }
     return Math.floor(rest.reduce((beam, glass) => (beam + channel(glass)) / 2, channel(first)))
   })
   return (channels[0] << 16) | (channels[1] << 8) | channels[2]
@@ -42,28 +51,77 @@ test('uses the bare beam color for zero glass in each edition', () => {
   }
 })
 
-test('sets the Bedrock beam to the first glass color before mixing later layers', () => {
+test('counts the first white glass as a layer of pure white in Bedrock', () => {
   const white = findBeamMatches('bedrock', 0xf0f0f0)
-  assert.equal(white.length, 2)
-  assert.equal(white[0].rgb, 0xffffff)
-  assert.deepEqual(white[0].sequence, [])
-  assert.ok(white[0].deltaE > 0)
-  assert.deepEqual(white[1], { rgb: 0xf0f0f0, deltaE: 0, sequence: ['white'] })
+  assert.deepEqual(
+    white.map(({ rgb, sequence }) => [rgb, sequence.length]),
+    [
+      [0xffffff, 0],
+      [0xf7f7f7, 2],
+      [0xf3f3f3, 3],
+      [0xf1f1f1, 4],
+      [0xf0f0f0, 5],
+    ],
+  )
+  for (const { rgb, sequence } of white) {
+    assert.ok(sequence.every((glass) => glass === 'white'))
+    assert.equal(replay(sequence, 'bedrock'), rgb)
+  }
 
-  const best = findBeamMatches('bedrock', 0xd08f8b).at(-1)!
-  assert.equal(best.deltaE, 0)
-  assert.equal(best.sequence.length, 2)
-  assert.equal(replay(best.sequence, 'bedrock'), 0xd08f8b)
+  for (const [rgb, sequence] of [
+    [0xd79692, ['white', 'red']],
+    [0xd08f8b, ['red', 'white']],
+  ] as const) {
+    assert.deepEqual(findBeamMatches('bedrock', rgb).at(-1), { rgb, sequence, deltaE: 0 })
+  }
 })
 
-test('counts every distinct Bedrock beam color including the bare beam', () => {
-  const { depths } = getDyeMixIndex('bedrock')
-  const bare = findBeamMatches('bedrock', 0xffffff)[0].rgb
-  let count = depths[bare] === 0 ? 1 : 0
+test('includes every additional Bedrock float32 color and counts pure white once', () => {
+  const { depths } = getDyeMixIndex('bedrock', 0xffffff)
+  const extra = Object.entries(bedrockPrecisionRecipes)
+  assert.equal(extra.length, 23)
+  for (const [hex, stack] of extra) {
+    const rgb = Number.parseInt(hex.slice(1), 16)
+    assert.equal(depths[rgb], 0)
+    assert.equal(replay(stack.split(' ') as Color[], 'bedrock'), rgb)
+  }
+  let count = extra.length
   for (const depth of depths) {
     if (depth > 0) count++
   }
-  assert.equal(count, 4_732_110)
+  assert.equal(depths[0xffffff], 1)
+  assert.equal(count, 4_736_317)
+})
+
+test('uses float32 colors for exact and closest matches at their minimum glass counts', () => {
+  const stack = ['green', 'lime', ...Array.from<Color>({ length: 24 }).fill('orange')]
+  assert.deepEqual(findBeamMatches('bedrock', 0xf9801c).at(-1), {
+    rgb: 0xf9801c,
+    deltaE: 0,
+    sequence: stack,
+  })
+  const approximate = findBeamMatches('bedrock', 0xf97f1b)
+  assert.deepEqual(
+    approximate.map(({ rgb, sequence }) => [sequence.length, rgb]),
+    [
+      [0, 0xffffff],
+      [1, 0xf9801d],
+      [8, 0xf87f1d],
+      [9, 0xf87f1c],
+      [24, 0xf97f1d],
+      [25, 0xf97f1c],
+    ],
+  )
+  for (const { rgb, sequence } of approximate) assert.equal(replay(sequence, 'bedrock'), rgb)
+})
+
+test('keeps the shorter integer recipe when a long float32 stack reaches the same RGB', () => {
+  const lightGray = Array.from<Color>({ length: 17 }).fill('lightGray')
+  assert.equal(replay(['cyan', ...lightGray], 'bedrock'), 0x9c9d97)
+  const best = findBeamMatches('bedrock', 0x9c9d97).at(-1)!
+  assert.equal(best.deltaE, 0)
+  assert.equal(best.sequence.length, 5)
+  assert.equal(replay(best.sequence, 'bedrock'), best.rgb)
 })
 
 test('skips glass counts that cannot improve an unreachable target', () => {
