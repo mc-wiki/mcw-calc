@@ -12,7 +12,7 @@ export function getImageLink(image: string, original: boolean = false) {
 
   const capitalized = normalized.charAt(0).toUpperCase() + normalized.slice(1)
   const query = original ? '?format=original' : ''
-  return `${origin}/images/${encodeURIComponent(capitalized)}${query}`.replace('en\.', '')
+  return `${origin.replace('en\.', '')}/images/${encodeURIComponent(capitalized)}${query}`
 }
 
 export function getRedirectedImageLink(image: string, original: boolean = false) {
@@ -24,5 +24,5 @@ export function getRedirectedImageLink(image: string, original: boolean = false)
 
   const capitalized = normalized.charAt(0).toUpperCase() + normalized.slice(1)
   const query = original ? '?format=original' : ''
-  return `${origin.replace(/^en:/, '')}/Special:Redirect/file/${encodeURIComponent(capitalized)}${query}`
+  return `${origin.replace('en\.', '')}/Special:Redirect/file/${encodeURIComponent(capitalized)}${query}`
 }
