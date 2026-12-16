@@ -66,7 +66,6 @@ interface AnimatedSpriteData extends SpriteData {
 }
 
 export class TextureManager {
-  readonly animating = ref(true)
   readonly shouldAnimate = computed(() => this.animating.value)
 
   private readonly rootNode = new TextureAtlasNode(0, 0, ATLAS_SIZE, ATLAS_SIZE)
@@ -85,6 +84,7 @@ export class TextureManager {
   private readonly checkCanvasContext: CanvasRenderingContext2D
 
   constructor(
+    private readonly animating: ReturnType<typeof ref<boolean>>,
     private store: Store,
     worker: Worker,
   ) {

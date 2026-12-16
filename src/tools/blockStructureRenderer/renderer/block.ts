@@ -23,7 +23,6 @@ export class ChunkBlockRenderer implements Renderer {
   private readonly pendingSet = new Set<number>()
 
   public readonly pendingSize = ref(0)
-  public readonly compiling = computed(() => this.pendingSize.value > 0)
 
   private pendingScene: THREE.Scene | null = null
   private readonly solidMaterial: THREE.Material
@@ -104,18 +103,31 @@ export class ChunkBlockRenderer implements Renderer {
     this.pendingSize.value = this.pendingSet.size
   }
 
-  onDisplayRangeChanged(scene: THREE.Scene, update: Range, remove: Range): void {
+  onDisplayRangeChanged(
+    scene: THREE.Scene,
+    display: Range,
+    update: Range[],
+    remove: Range[],
+  ): void {
     this.pendingScene = scene
 
-    const yMin = Math.max(0, update.rangeYMin - 1) >> 4
-    const yMax = Math.min(this.structure.y, update.rangeYMax + 1) >> 4
-    const filteredChunks = [...this.chunks.entries()].filter(
-      ([key]) => key >> 16 >= yMin && key >> 16 <= yMax,
+    const recompileRange = [...update, ...remove].map((r) => [
+      Math.max(0, r.rangeYMin - 1) >> 4,
+      Math.min(this.structure.y, r.rangeYMax + 1) >> 4,
+    ])
+    const filteredChunks = [...this.chunks.entries()].filter(([key]) =>
+      recompileRange.some(([min, max]) => key >> 16 >= min && key >> 16 <= max),
     )
-    scene.remove(...filteredChunks.map(([_, v]) => v).flat())
+    scene.remove(...filteredChunks.flatMap(([_, v]) => v))
     filteredChunks.forEach(([k]) => this.chunks.delete(k))
 
-    for (let y = yMin; y <= yMax; y++) {
+    const recompileChunkY = new Set([
+      ...recompileRange.flatMap(([min, max]) =>
+        Array.from({ length: max - min + 1 }, (_, i) => i + min),
+      ),
+    ])
+
+    for (const y of recompileChunkY) {
       for (let z = 0; z <= this.structure.z >> 4; z++) {
         for (let x = 0; x <= this.structure.x >> 4; x++) {
           const origin = new THREE.Vector3(x << 4, y << 4, z << 4)
@@ -132,7 +144,7 @@ export class ChunkBlockRenderer implements Renderer {
 
           for (let yNow = -1; yNow < yLimit; yNow++) {
             const ySlice = yNow + origin.y
-            if (ySlice < 0 || ySlice >= this.structure.y) {
+            if (!display.yInRange(ySlice)) {
               tensorBlocks.push(emptyPlane)
               tensorTints.push(emptyPlaneT)
             } else {

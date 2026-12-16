@@ -1,5 +1,6 @@
 // MAIN THREAD ALGORITHM
 
+import type { ref } from 'vue'
 import type { Range, Renderer } from '../renderer/types.ts'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { attribute, Fn, uniform, vec4 } from 'three/tsl'
@@ -18,7 +19,11 @@ export class MarkRenderer implements Renderer {
   readonly objects: THREE.Mesh[]
   readonly ySize: number
 
-  constructor(ySize: number, markData: string[]) {
+  constructor(
+    readonly displayMarks: ReturnType<typeof ref<boolean>>,
+    ySize: number,
+    markData: string[],
+  ) {
     this.ySize = ySize
     this.marks = Array.from({ length: ySize }).map(() => [])
     this.objects = Array.from({ length: ySize })
@@ -41,54 +46,72 @@ export class MarkRenderer implements Renderer {
       })
   }
 
-  _hasMark(y: number, x: number, z: number): THREE.Color | undefined {
-    if (y < 0) return undefined
-    return this.marks[y]?.find(([ox, oz]) => ox === x && oz === z)?.[2]
-  }
+  onDisplayRangeChanged(
+    scene: THREE.Scene,
+    display: Range,
+    update: Range[],
+    remove: Range[],
+  ): void {
+    if (!this.displayMarks.value) {
+      this.objects.forEach((obj) => scene.remove(obj))
+      return
+    }
 
-  onDisplayRangeChanged(scene: THREE.Scene, update: Range, remove: Range): void {
-    const min = Math.max(0, update.rangeYMin - 1)
-    const max = Math.min(this.ySize - 1, update.rangeYMax + 1)
-    this.objects.slice(min, max + 1).forEach((obj) => scene.remove(obj))
-    this.objects.slice(remove.rangeYMin, remove.rangeYMax).forEach((obj) => scene.remove(obj))
+    const _hasMark = (y: number, x: number, z: number) => {
+      if (!display.yInRange(y)) return undefined
+      return this.marks[y]?.find(([ox, oz]) => ox === x && oz === z)?.[2]
+    }
 
-    for (let y = min; y <= max; y++) {
+    const selectedY = new Set(
+      update
+        .map((r) => [Math.max(0, r.rangeYMin), Math.min(this.ySize - 1, r.rangeYMax)])
+        .flatMap(([min, max]) => Array.from({ length: max - min + 1 }, (_, i) => i + min)),
+    )
+    const removeY = new Set([
+      ...selectedY,
+      ...remove
+        .map((r) => [Math.max(0, r.rangeYMin), Math.min(this.ySize - 1, r.rangeYMax)])
+        .flatMap(([min, max]) => Array.from({ length: max - min + 1 }, (_, i) => i + min)),
+    ])
+    this.objects.filter((_, i) => removeY.has(i)).forEach((obj) => scene.remove(obj))
+
+    for (const y of selectedY) {
       const geometries: THREE.PlaneGeometry[] = []
       this.marks[y].forEach((mark) => {
         const faces: THREE.PlaneGeometry[] = []
 
         const hexColor = mark[2].getHex()
         // Avoid z-fighting and self-occlusion
-        if (this._hasMark(y, mark[0], mark[1] + 1)?.getHex() !== hexColor) {
+        if (_hasMark(y, mark[0], mark[1] + 1)?.getHex() !== hexColor) {
           const southGeometry = new THREE.PlaneGeometry(1.0001, 1.0001)
           southGeometry.translate(0.5, 0.5, 1.00005)
           faces.push(southGeometry)
         }
-        if (this._hasMark(y, mark[0], mark[1] - 1)?.getHex() !== hexColor) {
+        if (_hasMark(y, mark[0], mark[1] - 1)?.getHex() !== hexColor) {
           const northGeometry = new THREE.PlaneGeometry(1.0001, 1.0001)
           northGeometry.rotateY(Math.PI)
           northGeometry.translate(0.5, 0.5, -0.00005)
           faces.push(northGeometry)
         }
-        if (this._hasMark(y, mark[0] + 1, mark[1])?.getHex() !== hexColor) {
+        if (_hasMark(y, mark[0] + 1, mark[1])?.getHex() !== hexColor) {
           const eastGeometry = new THREE.PlaneGeometry(1.0001, 1.0001)
           eastGeometry.rotateY(Math.PI / 2)
           eastGeometry.translate(1.00005, 0.5, 0.5)
           faces.push(eastGeometry)
         }
-        if (this._hasMark(y, mark[0] - 1, mark[1])?.getHex() !== hexColor) {
+        if (_hasMark(y, mark[0] - 1, mark[1])?.getHex() !== hexColor) {
           const westGeometry = new THREE.PlaneGeometry(1.0001, 1.0001)
           westGeometry.rotateY(-Math.PI / 2)
           westGeometry.translate(-0.00005, 0.5, 0.5)
           faces.push(westGeometry)
         }
-        if (this._hasMark(y + 1, mark[0], mark[1])?.getHex() !== hexColor) {
+        if (_hasMark(y + 1, mark[0], mark[1])?.getHex() !== hexColor) {
           const upGeometry = new THREE.PlaneGeometry(1.0001, 1.0001)
           upGeometry.rotateX(-Math.PI / 2)
           upGeometry.translate(0.5, 1.00005, 0.5)
           faces.push(upGeometry)
         }
-        if (this._hasMark(y - 1, mark[0], mark[1])?.getHex() !== hexColor) {
+        if (_hasMark(y - 1, mark[0], mark[1])?.getHex() !== hexColor) {
           const downGeometry = new THREE.PlaneGeometry(1.0001, 1.0001)
           downGeometry.rotateX(Math.PI / 2)
           downGeometry.translate(0.5, -0.00005, 0.5)
