@@ -121,7 +121,9 @@ export class SceneController {
     const position = this.disabledCamera.position
     const rotation = this.disabledCamera.rotation
     this.camera.position.set(position.x, position.y, position.z)
-    this.control.target = position.clone().add(VECTOR_Z_ONE.clone().applyEuler(rotation))
+    this.control.target = position
+      .clone()
+      .add(VECTOR_Z_ONE.clone().applyEuler(rotation).applyAxisAngle(VECTOR_Y_ONE, Math.PI))
     this.control.enableZoom = false
     this.control.enabled = !this.manualMode.value
     this.control.update()
@@ -218,14 +220,12 @@ export class SceneController {
   }
 
   _listenCameraZoom = () => {
-    if (!this.manualMode.value) return
     this.zoom.value = Math.max(0.1, this.zoom.value)
     this.orthographicCamera.zoom = this.zoom.value
     this.orthographicCamera.updateProjectionMatrix()
   }
 
   _listenCameraFOV = () => {
-    if (!this.manualMode.value) return
     this.fov.value = Math.min(110, Math.max(30, this.fov.value))
     this.perspectiveCamera.fov = this.fov.value
     this.perspectiveCamera.updateProjectionMatrix()
@@ -244,10 +244,10 @@ export class SceneController {
   _listenWheelEvent = (event: WheelEvent) => {
     event.preventDefault()
     if (this.manualMode.value) return
-    if (this.isOrthographic) {
-      this.fov.value = Math.min(110, Math.max(30, this.fov.value + event.deltaY * 0.01))
-    } else {
+    if (this.isOrthographic.value) {
       this.zoom.value = Math.max(0.1, this.zoom.value - event.deltaY * 0.0001)
+    } else {
+      this.fov.value = Math.min(110, Math.max(30, this.fov.value + event.deltaY * 0.01))
     }
   }
 
