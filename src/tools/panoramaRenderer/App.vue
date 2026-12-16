@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useFullscreen } from '@vueuse/core'
+import { useEventListener, useFullscreen } from '@vueuse/core'
 import { CdxButton, CdxCheckbox, CdxIcon } from '@wikimedia/codex'
 import {
   cdxIconExitFullscreen,
@@ -206,12 +206,7 @@ function setupRenderer() {
   // Call updateSize initially and whenever the window resizes
   updateSize()
 
-  window.addEventListener('resize', updateSize)
-
-  // Clean up the event listener when the component is unmounted
-  onMounted(() => {
-    window.removeEventListener('resize', updateSize)
-  })
+  useEventListener('resize', updateSize)
 
   renderTarget.value.addEventListener('mousedown', () => {
     autoRotate = false
@@ -278,28 +273,38 @@ function animate() {
   }
 }
 
+const outerObserver = new IntersectionObserver(([entry]) => {
+  if (entry?.isIntersecting) {
+    console.log('PanoramaRenderer is in view, initializing renderer...')
+    if (rendererAvailable && renderTarget.value) {
+      setupRenderer()
+      loadPanoramaImages()
+
+      // Observe the render target to check if it's in view
+      const observer = new IntersectionObserver((entries) => {
+        isInView.value = entries.some((entry) => entry.isIntersecting)
+      })
+      observer.observe(renderTarget.value)
+
+      // Check if the window is focused
+      window.addEventListener('focus', () => {
+        isWindowFocused.value = true
+      })
+      window.addEventListener('blur', () => {
+        isWindowFocused.value = false
+      })
+
+      animate()
+    } else {
+      renderTarget.value?.appendChild(WebGL.getWebGLErrorMessage())
+    }
+    outerObserver.unobserve(wrapper.value!)
+  }
+})
+
 onMounted(() => {
-  if (rendererAvailable && renderTarget.value) {
-    setupRenderer()
-    loadPanoramaImages()
-
-    // Observe the render target to check if it's in view
-    const observer = new IntersectionObserver((entries) => {
-      isInView.value = entries.some((entry) => entry.isIntersecting)
-    })
-    observer.observe(renderTarget.value)
-
-    // Check if the window is focused
-    window.addEventListener('focus', () => {
-      isWindowFocused.value = true
-    })
-    window.addEventListener('blur', () => {
-      isWindowFocused.value = false
-    })
-
-    animate()
-  } else {
-    renderTarget.value?.appendChild(WebGL.getWebGLErrorMessage())
+  if (wrapper.value) {
+    outerObserver.observe(wrapper.value)
   }
 })
 </script>

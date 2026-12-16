@@ -4,7 +4,6 @@ import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { globSync } from 'glob'
 import { visualizer } from 'rollup-plugin-visualizer'
-import vueMacros from 'unplugin-vue-macros/vite'
 import { defineConfig } from 'vite'
 import { comlink } from 'vite-plugin-comlink'
 import vueDevTools from 'vite-plugin-vue-devtools'
@@ -13,7 +12,7 @@ const input = globSync('./src/tools/*/index.html', {
   posix: true,
 })
   .map((path) => `./${path}`)
-  .reduce((acc, path) => {
+  .reduce<Record<string, string>>((acc, path) => {
     const key = path.match(/src\/tools\/(.+)\/index\.html/)![1]
     acc[key] = path
     return acc
@@ -36,16 +35,13 @@ export default defineConfig({
     },
   },
   plugins: [
-    vueMacros({
-      plugins: {
-        vue: vue(),
-      },
-    }),
+    vue(),
     vueDevTools(),
     visualizer(),
     comlink(),
     vueI18nPlugin({
       include: fileURLToPath(new URL('./src/tools/*/locale/*.json', import.meta.url)),
+      strictMessage: false,
     }),
     tailwindcss(),
   ],

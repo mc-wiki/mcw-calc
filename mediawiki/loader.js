@@ -22,22 +22,6 @@ mw.hook('wikipage.content').add(() => {
       iframe.setAttribute(attributes[i].name, attributes[i].value)
     }
 
-    let local = mw.config.get('wgContentLanguage')
-    if (local === 'zh') {
-      local =
-        mw.config.get('wgUserVariant') ||
-        new URL(window.location.href).searchParams.get('variant') ||
-        mw.user.options.get('variant')
-    }
-    const url = `/tools/${type}/#?id=${id}&locale=${local}&url=${encodeURIComponent(window.location.href)}`
-
-    if (localStorage.getItem('mcwCalcLocal') === 'true') {
-      console.log('You are in development environment and tools are loaded from localhost.')
-      iframe.src = `http://localhost:5173${url}`
-    } else {
-      iframe.src = `https://tools.minecraft.wiki/static${url}`
-    }
-
     // copy all children with .mcw-calc-parameter
     const parameters = calc.querySelectorAll('.mcw-calc-parameter')
     parameters.forEach((parameter) => {
@@ -50,8 +34,6 @@ mw.hook('wikipage.content').add(() => {
     // inherit all styles, we'll set our own later
     iframe.style = calc.style
 
-    calc.replaceWith(iframe)
-
     iframe.style.border = 'none'
     iframe.style.display = 'block'
     iframe.style.width = '100%'
@@ -62,6 +44,9 @@ mw.hook('wikipage.content').add(() => {
       interactiveMap: '900px',
       chunkbase: '900px',
     }[type]
+    iframe.style.height = {
+      blockStructureRenderer: '100%',
+    }[type]
 
     iframe.allow =
       "accelerometer 'src'; clipboard-write 'src'; encrypted-media 'src'; fullscreen 'src'; picture-in-picture 'src'; autoplay 'src'"
@@ -69,6 +54,25 @@ mw.hook('wikipage.content').add(() => {
     if (calcs.length > 5) {
       iframe.loading = 'lazy'
     }
+
+    let local = mw.config.get('wgContentLanguage')
+    if (local === 'zh') {
+      local =
+        mw.config.get('wgUserVariant') ||
+        new URL(window.location.href).searchParams.get('variant') ||
+        mw.user.options.get('variant')
+    }
+    
+    const url = `/tools/${type}/#?id=${id}&locale=${local}&url=${encodeURIComponent(window.location.href)}`
+
+    if (localStorage.getItem('mcwCalcLocal') === 'true') {
+      console.log('You are in development environment and tools are loaded from localhost.')
+      iframe.src = `http://localhost:5173${url}`
+    } else {
+      iframe.src = `https://tools.minecraft.wiki/static${url}`
+    }
+
+    calc.replaceWith(iframe)
 
     const dataset = {}
     Object.entries(calc.dataset).forEach((entry) => {
@@ -115,7 +119,9 @@ mw.hook('wikipage.content').add(() => {
           new URL(iframe.src).origin
         )
       } else if (event.data.type === 'mcw-calc-height-change') {
-        iframe.style.height = `${event.data.data.height}px`
+        if (type !== 'blockStructureRenderer') {
+          iframe.style.height = `${event.data.data.height}px`
+        }
       } else if (event.data.type === 'mcw-calc-clipboard') {
         navigator.clipboard.writeText(event.data.data.text)
       }
