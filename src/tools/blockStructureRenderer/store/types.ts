@@ -132,15 +132,14 @@ export interface BlockState {
   properties: Record<string, string>
 }
 
-export function stateToKey(state: BlockState) {
-  return (
-    state.name +
-    (Object.keys(state.properties).length === 0
-      ? ''
-      : `[${Object.entries(state.properties)
-          .filter(([k1]) => k1 !== 'waterlogged')
-          .sort(([k1], [k2]) => k1.localeCompare(k2))
-          .map(([k, v]) => `${k}=${v}`)
-          .join(',')}]`)
+export function stateToKey(state: BlockState, waterlogged = false) {
+  const filteredProperties = Object.entries(state.properties).filter(
+    ([k]) => waterlogged || k !== 'waterlogged',
   )
+  if (filteredProperties.length === 0) return state.name
+  const propertiesString = filteredProperties
+    .sort(([k1], [k2]) => k1.localeCompare(k2))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(',')
+  return `${state.name}[${propertiesString}]`
 }

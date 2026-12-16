@@ -129,7 +129,7 @@ export async function compileStructure(payload: StructurePayload) {
       .flat(),
   )
 
-  const transformed = structure.map((v1) => v1.map((v2) => v2.map(stateToKey)))
+  const transformed = structure.map((v1) => v1.map((v2) => v2.map((b) => stateToKey(b))))
   const occlusions = structure.map((v1) =>
     v1.map((v2) => v2.map((s) => blockOcclusion[stateToKey(s)])),
   )
@@ -140,9 +140,10 @@ export async function compileStructure(payload: StructurePayload) {
     await Promise.all(
       structure
         .flat(3)
-        .map<
-          Promise<[string, GeometryCollection]>
-        >(async (b) => [stateToKey(b), await getOrCreateModelCollection(b)]),
+        .map<Promise<[string, GeometryCollection]>>(async (b) => [
+          stateToKey(b),
+          await getOrCreateModelCollection(b),
+        ]),
     ),
   )
   const blockGetter = (x: number, y: number, z: number) => {
@@ -181,7 +182,6 @@ export async function compileStructure(payload: StructurePayload) {
 
         await Promise.all(
           models.map(async (model) => {
-
             const _pushElement = (
               l: TranslucentLevel,
               element: GeometryElement,

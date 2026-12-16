@@ -107,7 +107,7 @@ export class TextureManager {
     this.canvas.width = this.canvas.height = ATLAS_SIZE
     this.checkCanvas = document.createElement('canvas')
     this.checkCanvas.width = this.checkCanvas.height = ATLAS_SIZE
-    this.checkCanvasContext = this.checkCanvas.getContext('2d')!
+    this.checkCanvasContext = this.checkCanvas.getContext('2d', { willReadFrequently: true })!
 
     this.atlas = new THREE.CanvasTexture(this.canvas)
     this.atlas.magFilter = THREE.NearestFilter

@@ -114,8 +114,6 @@ export class ChunkBlockRenderer implements Renderer {
     )
     scene.remove(...filteredChunks.map(([_, v]) => v).flat())
     filteredChunks.forEach(([k]) => this.chunks.delete(k))
-    filteredChunks.forEach(([k]) => this.pendingSet.add(k))
-    this.pendingSize.value = this.pendingSet.size
 
     for (let y = yMin; y <= yMax; y++) {
       for (let z = 0; z <= this.structure.z >> 4; z++) {
@@ -172,6 +170,7 @@ export class ChunkBlockRenderer implements Renderer {
           const key = this._key(origin)
           const version = (this.versions.get(key) ?? 0) + 1
           this.versions.set(key, version)
+          this.pendingSet.add(key)
           this.worker.postMessage({
             type: 'chunk',
             version,
@@ -182,5 +181,6 @@ export class ChunkBlockRenderer implements Renderer {
         }
       }
     }
+    this.pendingSize.value = this.pendingSet.size
   }
 }

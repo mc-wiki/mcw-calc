@@ -4,11 +4,12 @@ import type { Ref } from 'vue'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import * as THREE from 'three/webgpu'
 import { ref, watch } from 'vue'
-import { VECTOR_X_ONE } from '../const.ts'
+import { VECTOR_Y_ONE, VECTOR_Z_ONE } from '../const.ts'
 
 type NumberRef = Ref<number, number>
 
 const MOVING_KEYS = ['a', 'd', 'w', 's', ' ', 'shift']
+const ORTHOGRAPHIC_DEFAULT_VIEWPORT = 50
 
 export interface ControllerInit {
   // perspective
@@ -17,7 +18,8 @@ export interface ControllerInit {
   zoom: number
   // init position and angle
   position: THREE.Vector3
-  angle: THREE.Euler
+  pitch: number
+  yaw: number
 }
 
 function parsePosition(value?: string) {
@@ -42,37 +44,49 @@ function parseRotation(value?: string): [number, number] | undefined {
 export function fromDefaultCameraData(data: string[]) {
   return {
     position: new THREE.Vector3(...(parsePosition(data[0]) ?? [-3, 0, 0])),
-    angle: new THREE.Euler(...(parseRotation(data[1]) ?? [0, 0]), 0, 'YXZ'),
+    pitch: Math.max(-90, Math.min(90, parseRotation(data[1])?.[0] ?? 0)),
+    yaw: Math.max(-180, Math.min(180, parseRotation(data[1])?.[1] ?? 0)),
   }
 }
 
 export class SceneController {
   private readonly perspectiveCamera = new THREE.PerspectiveCamera()
-  private readonly orthographicCamera = new THREE.OrthographicCamera()
-  private readonly domElement: HTMLElement
+  private readonly orthographicCamera = new THREE.OrthographicCamera(
+    -ORTHOGRAPHIC_DEFAULT_VIEWPORT / 2,
+    ORTHOGRAPHIC_DEFAULT_VIEWPORT / 2,
+    ORTHOGRAPHIC_DEFAULT_VIEWPORT / 2,
+    -ORTHOGRAPHIC_DEFAULT_VIEWPORT / 2,
+    0.1,
+    1000,
+  )
 
-  private isPerspective: boolean = true
+  public isOrthographic = ref(false)
   private control: OrbitControls
 
-  constructor(init: ControllerInit, domElement: HTMLElement) {
+  constructor(
+    private readonly init: ControllerInit,
+    private readonly domElement: HTMLElement,
+  ) {
     this.domElement = domElement
     domElement.addEventListener('keydown', this._listenKeyEvent(true))
     domElement.addEventListener('keyup', this._listenKeyEvent(false))
     domElement.addEventListener('wheel', this._listenWheelEvent)
 
+    const x = (init.pitch * Math.PI) / 180
+    const y = -(init.yaw * Math.PI) / 180
+    const rotation = new THREE.Euler(x, y, 0, 'YXZ')
+
     this.perspectiveCamera.fov = init.fov
     this.perspectiveCamera.position.set(init.position.x, init.position.y, init.position.z)
-    this.perspectiveCamera.setRotationFromEuler(init.angle)
+    this.perspectiveCamera.setRotationFromEuler(rotation)
     this.perspectiveCamera.updateProjectionMatrix()
     this.orthographicCamera.zoom = init.zoom
     this.orthographicCamera.position.set(init.position.x, init.position.y, init.position.z)
-    this.orthographicCamera.setRotationFromEuler(init.angle)
+    this.orthographicCamera.setRotationFromEuler(rotation)
     this.orthographicCamera.updateProjectionMatrix()
 
     this.control = new OrbitControls(this.perspectiveCamera, domElement)
-    this.control.target = init.position
-      .clone()
-      .addScaledVector(VECTOR_X_ONE.applyEuler(init.angle), init.position.length())
+    this.control.target = init.position.clone().add(VECTOR_Z_ONE.clone().applyEuler(rotation))
     this.control.enableZoom = false
     this.control.update()
     this.control.addEventListener('change', this._listenControl)
@@ -80,8 +94,8 @@ export class SceneController {
     this.cameraX = ref(init.position.x)
     this.cameraY = ref(init.position.y)
     this.cameraZ = ref(init.position.z)
-    this.pitch = ref(init.angle.x)
-    this.yaw = ref(init.angle.y)
+    this.pitch = ref(init.pitch)
+    this.yaw = ref(init.yaw)
     this.zoom = ref(init.zoom)
     this.fov = ref(init.fov)
 
@@ -89,33 +103,66 @@ export class SceneController {
     watch([this.yaw, this.pitch], this._listenCameraAngle)
     watch([this.zoom], this._listenCameraZoom)
     watch([this.fov], this._listenCameraFOV)
+    watch([this.isOrthographic], this._switchControl)
+    watch([this.manualMode], ([mode]) => (this.control.enabled = !mode))
   }
 
   get camera() {
-    return this.isPerspective ? this.perspectiveCamera : this.orthographicCamera
+    return this.isOrthographic.value ? this.orthographicCamera : this.perspectiveCamera
   }
 
-  switchControl(isPerspective: boolean) {
+  get disabledCamera() {
+    return this.isOrthographic.value ? this.perspectiveCamera : this.orthographicCamera
+  }
+
+  private _switchControl = () => {
     this.control.dispose()
-    this.isPerspective = isPerspective
-    this.camera.updateProjectionMatrix()
     this.control = new OrbitControls(this.camera, this.domElement)
-    this.control.target = this.camera.position.addScaledVector(
-      VECTOR_X_ONE.applyEuler(this.camera.rotation),
-      this.camera.position.length(),
-    )
+    const position = this.disabledCamera.position
+    const rotation = this.disabledCamera.rotation
+    this.camera.position.set(position.x, position.y, position.z)
+    this.control.target = position.clone().add(VECTOR_Z_ONE.clone().applyEuler(rotation))
     this.control.enableZoom = false
+    this.control.enabled = !this.manualMode.value
     this.control.update()
+    this.camera.updateProjectionMatrix()
     this.control.addEventListener('change', this._listenControl)
+  }
+
+  reset = () => {
+    const init = this.init
+
+    this.cameraX.value = init.position.x
+    this.cameraY.value = init.position.y
+    this.cameraZ.value = init.position.z
+    this.pitch.value = init.pitch
+    this.yaw.value = init.yaw
+    this.zoom.value = this.init.zoom
+    this.fov.value = this.init.fov
+
+    const x = (init.pitch * Math.PI) / 180
+    const y = -(init.yaw * Math.PI) / 180
+    const rotation = new THREE.Euler(x, y, 0, 'YXZ')
+
+    this.perspectiveCamera.fov = init.fov
+    this.perspectiveCamera.position.set(init.position.x, init.position.y, init.position.z)
+    this.perspectiveCamera.setRotationFromEuler(rotation)
+    this.perspectiveCamera.updateProjectionMatrix()
+    this.orthographicCamera.zoom = init.zoom
+    this.orthographicCamera.position.set(init.position.x, init.position.y, init.position.z)
+    this.orthographicCamera.setRotationFromEuler(rotation)
+    this.orthographicCamera.updateProjectionMatrix()
+    this.control.target = init.position.clone().add(VECTOR_Z_ONE.clone().applyEuler(rotation))
+    this.control.update()
   }
 
   onResize(width: number, height: number) {
     this.perspectiveCamera.aspect = width / height
     this.perspectiveCamera.updateProjectionMatrix()
-    this.orthographicCamera.left = -width / height / 2
-    this.orthographicCamera.right = width / height / 2
-    this.orthographicCamera.top = -1 / 2
-    this.orthographicCamera.bottom = 1 / 2
+    this.orthographicCamera.left = (-width / height / 2) * ORTHOGRAPHIC_DEFAULT_VIEWPORT
+    this.orthographicCamera.right = (width / height / 2) * ORTHOGRAPHIC_DEFAULT_VIEWPORT
+    this.orthographicCamera.top = (1 / 2) * ORTHOGRAPHIC_DEFAULT_VIEWPORT
+    this.orthographicCamera.bottom = (-1 / 2) * ORTHOGRAPHIC_DEFAULT_VIEWPORT
     this.orthographicCamera.updateProjectionMatrix()
     this.control.update()
   }
@@ -136,41 +183,50 @@ export class SceneController {
     if (this.manualMode.value) return
     ;[this.cameraX.value, this.cameraY.value, this.cameraZ.value] = this.camera.position
     const euler = this.camera.rotation.reorder('YXZ')
-    this.pitch.value = (euler.x * 180) / Math.PI
-    this.yaw.value = (euler.y * 180) / Math.PI
+    this.pitch.value = -(euler.x * 180) / Math.PI
+    const computedYaw = 180 - (euler.y * 180) / Math.PI
+    this.yaw.value = computedYaw >= 180 ? computedYaw - 360 : computedYaw
     this.camera.updateProjectionMatrix()
   }
 
   _listenCameraPos = () => {
     if (!this.manualMode.value) return
+    const newPosition = new THREE.Vector3(
+      this.cameraX.value,
+      this.cameraY.value,
+      this.cameraZ.value,
+    )
+    const diff = newPosition.sub(this.camera.position)
     this.camera.position.set(this.cameraX.value, this.cameraY.value, this.cameraZ.value)
+    this.control.target.add(diff)
     this.control.update()
     this.camera.updateProjectionMatrix()
   }
 
   _listenCameraAngle = () => {
     if (!this.manualMode.value) return
-    this.control.target = this.camera.position.addScaledVector(
-      VECTOR_X_ONE.applyEuler(
-        new THREE.Euler(
-          (this.pitch.value * Math.PI) / 180,
-          (this.yaw.value * Math.PI) / 180,
-          0,
-          'YXZ',
-        ),
-      ),
-      this.control.target.add(this.camera.position.negate()).length(),
-    )
+    this.pitch.value = Math.min(90, Math.max(-90, this.pitch.value))
+    this.yaw.value = Math.min(180, Math.max(-180, this.yaw.value))
+    const x = (this.pitch.value * Math.PI) / 180
+    const y = -(this.yaw.value * Math.PI) / 180
+    const rotation = new THREE.Euler(x, y, 0, 'YXZ')
+    this.control.target = this.camera.position
+      .clone()
+      .add(VECTOR_Z_ONE.clone().applyEuler(rotation))
     this.control.update()
     this.camera.updateProjectionMatrix()
   }
 
   _listenCameraZoom = () => {
+    if (!this.manualMode.value) return
+    this.zoom.value = Math.max(0.1, this.zoom.value)
     this.orthographicCamera.zoom = this.zoom.value
     this.orthographicCamera.updateProjectionMatrix()
   }
 
   _listenCameraFOV = () => {
+    if (!this.manualMode.value) return
+    this.fov.value = Math.min(110, Math.max(30, this.fov.value))
     this.perspectiveCamera.fov = this.fov.value
     this.perspectiveCamera.updateProjectionMatrix()
   }
@@ -178,6 +234,7 @@ export class SceneController {
   _listenKeyEvent(press: boolean) {
     return (event: KeyboardEvent) => {
       event.preventDefault()
+      if (this.manualMode.value) return
       const index = MOVING_KEYS.indexOf(event.key.toLowerCase())
       if (index === -1) return
       this.moving[index].value = press
@@ -186,7 +243,8 @@ export class SceneController {
 
   _listenWheelEvent = (event: WheelEvent) => {
     event.preventDefault()
-    if (this.isPerspective) {
+    if (this.manualMode.value) return
+    if (this.isOrthographic) {
       this.fov.value = Math.min(110, Math.max(30, this.fov.value + event.deltaY * 0.01))
     } else {
       this.zoom.value = Math.max(0.1, this.zoom.value - event.deltaY * 0.0001)
@@ -231,7 +289,7 @@ export class SceneController {
       forward.y = 0
       forward.normalize()
       const right = new THREE.Vector3()
-      right.crossVectors(forward, new THREE.Vector3(0, 1, 0))
+      right.crossVectors(forward, VECTOR_Y_ONE)
       moveVector[0] = x * right.x + z * forward.x
       moveVector[2] = x * right.z + z * forward.z
     }

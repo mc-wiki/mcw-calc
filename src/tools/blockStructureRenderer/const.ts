@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu'
 
 export const DEBUG_MODE = true
+export const FORCE_WEBGL_RENDERING = true
 
 export const VECTOR_ZERO = new THREE.Vector3(0, 0, 0)
 export const VECTOR_ONE = new THREE.Vector3(1, 1, 1)

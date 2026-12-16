@@ -45,7 +45,7 @@ mw.hook('wikipage.content').add(() => {
       chunkbase: '900px',
     }[type]
     iframe.style.height = {
-      blockStructureRenderer: '100%',
+      blockStructureRenderer: '90vh',
     }[type]
 
     iframe.allow =

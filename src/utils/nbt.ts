@@ -195,7 +195,9 @@ class NBTDataStorage {
 
   ensureCapacity(offset: number, size: number) {
     if (offset + size > this.buffer.byteLength) {
-      const newBuffer = new ArrayBuffer(this.buffer.byteLength * 2)
+      let newSize = this.buffer.byteLength * 2
+      while (offset + size > newSize) newSize *= 2
+      const newBuffer = new ArrayBuffer(newSize)
       new Uint8Array(newBuffer).set(new Uint8Array(this.buffer))
       this.buffer = newBuffer
       this.view = new DataView(this.buffer)
@@ -211,4 +213,15 @@ export function writeUncompressedTag(tag: Tag) {
   storage.view.setInt16(1, 0)
   const len = writeTag(tag, storage, 3)
   return new Uint8Array(storage.buffer, 0, len + 3)
+}
+
+export async function gzip(data: Uint8Array) {
+  if (!CompressionStream) {
+    const { Gzip } = await import('zlibt2')
+    return new Gzip(data).compress() as Uint8Array<ArrayBuffer>
+  }
+  const stream = new Response(data as BodyInit).body!.pipeThrough<Uint8Array<ArrayBuffer>>(
+    new CompressionStream('gzip'),
+  )
+  return (await new Response(stream).arrayBuffer()) as unknown as Uint8Array<ArrayBuffer>
 }
