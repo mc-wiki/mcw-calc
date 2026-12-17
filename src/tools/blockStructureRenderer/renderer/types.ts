@@ -6,13 +6,21 @@ export class Range {
     readonly rangeYMax: number,
   ) {}
 
-  inRange(vec: THREE.Vector3) {
-    return vec.y >= this.rangeYMin && vec.y <= this.rangeYMax
-  }
-
   yInRange(y: number) {
     return y >= this.rangeYMin && y <= this.rangeYMax
   }
+
+  heights() {
+    return interval(this.rangeYMin, this.rangeYMax)
+  }
+}
+
+export function interval(min: number, max: number) {
+  return Array.from({ length: max - min + 1 }, (_, i) => i + min)
+}
+
+export function limitRange(src: Range, min: number, max: number) {
+  return new Range(Math.max(min, src.rangeYMin), Math.min(max, src.rangeYMax))
 }
 
 export function isSameRange(a: Range, b: Range) {
@@ -71,4 +79,5 @@ export interface Updater {
 
 export interface Renderer extends Updater {
   onAnimationLoop?: (scene: THREE.Scene) => void
+  onResize?: (width: number, height: number) => void
 }

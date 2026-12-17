@@ -5,6 +5,7 @@ import type { Range, Renderer } from '../renderer/types.ts'
 import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js'
 import { attribute, Fn, uniform, vec4 } from 'three/tsl'
 import * as THREE from 'three/webgpu'
+import { limitRange } from '../renderer/types.ts'
 
 export const MARK_OPACITY = uniform(0.2)
 export const MARK_MATERIAL = new THREE.MeshBasicNodeMaterial({
@@ -62,16 +63,10 @@ export class MarkRenderer implements Renderer {
       return this.marks[y]?.find(([ox, oz]) => ox === x && oz === z)?.[2]
     }
 
-    const selectedY = new Set(
-      update
-        .map((r) => [Math.max(0, r.rangeYMin), Math.min(this.ySize - 1, r.rangeYMax)])
-        .flatMap(([min, max]) => Array.from({ length: max - min + 1 }, (_, i) => i + min)),
-    )
+    const selectedY = new Set(update.flatMap((r) => limitRange(r, 0, this.ySize - 1).heights()))
     const removeY = new Set([
       ...selectedY,
-      ...remove
-        .map((r) => [Math.max(0, r.rangeYMin), Math.min(this.ySize - 1, r.rangeYMax)])
-        .flatMap(([min, max]) => Array.from({ length: max - min + 1 }, (_, i) => i + min)),
+      ...remove.flatMap((r) => limitRange(r, 0, this.ySize - 1).heights()),
     ])
     this.objects.filter((_, i) => removeY.has(i)).forEach((obj) => scene.remove(obj))
 

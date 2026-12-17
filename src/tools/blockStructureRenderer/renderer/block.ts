@@ -1,10 +1,10 @@
 import type { TranslucentLevel, WorkerResponse } from '../compiler/types.ts'
 import type { BlockStructure } from '../store/structure.ts'
 import type { BlockState } from '../store/types.ts'
-import type { Range, Renderer } from './types.ts'
+import { interval, type Range, type Renderer } from './types.ts'
 import { attribute, Fn, NodeType, texture } from 'three/tsl'
 import * as THREE from 'three/webgpu'
-import { computed, ref } from 'vue'
+import { ref } from 'vue'
 import { recover, TransferableGeometry } from '../compiler/types.ts'
 import { VECTOR_ONE } from '../const.ts'
 import { generateLightmap } from '../scene/lightmap.ts'
@@ -23,6 +23,8 @@ export class ChunkBlockRenderer implements Renderer {
   private readonly pendingSet = new Set<number>()
 
   public readonly pendingSize = ref(0)
+  public readonly lightmap: THREE.Texture
+  public readonly debugChunkRange = ref(false)
 
   private pendingScene: THREE.Scene | null = null
   private readonly solidMaterial: THREE.Material
@@ -39,7 +41,7 @@ export class ChunkBlockRenderer implements Renderer {
         this._onWorkerFinished(event.data.origin, event.data.version, event.data.chunk)
     })
     // Overworld Light at noon
-    const lightmap = generateLightmap({
+    this.lightmap = generateLightmap({
       AmbientColor: new THREE.Vector3(10 / 255, 10 / 255, 10 / 255),
       BlockFactor: 1.42516,
       BlockLightTint: new THREE.Vector3(1, 0.84705, 0.54902),
@@ -52,16 +54,16 @@ export class ChunkBlockRenderer implements Renderer {
       SkyLightColor: VECTOR_ONE,
     })
     this.solidMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
+      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap: this.lightmap }),
       fog: false,
     })
     this.transparentMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
+      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap: this.lightmap }),
       fog: false,
       alphaTest: 0.1,
     })
     this.translucentMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
+      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap: this.lightmap }),
       fog: false,
       depthWrite: false,
       transparent: true,
@@ -81,19 +83,40 @@ export class ChunkBlockRenderer implements Renderer {
     if (this.versions.get(key) !== version || this.chunks.has(key)) return
     if (!this.pendingScene) return
 
+    const pureColorMaterial = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(
+        origin.x / this.structure.x,
+        origin.y / this.structure.y,
+        origin.z / this.structure.z,
+      ),
+      opacity: 0.7,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    })
+
     const meshes: THREE.Mesh[] = []
     if (layers.solid) {
-      const meshSolid = new THREE.Mesh(recover(layers.solid), this.solidMaterial)
+      const meshSolid = new THREE.Mesh(
+        recover(layers.solid),
+        this.debugChunkRange.value ? pureColorMaterial : this.solidMaterial,
+      )
       this.pendingScene.add(meshSolid)
       meshes.push(meshSolid)
     }
     if (layers.transparent) {
-      const meshTransparent = new THREE.Mesh(recover(layers.transparent), this.transparentMaterial)
+      const meshTransparent = new THREE.Mesh(
+        recover(layers.transparent),
+        this.debugChunkRange.value ? pureColorMaterial : this.transparentMaterial,
+      )
       this.pendingScene.add(meshTransparent)
       meshes.push(meshTransparent)
     }
     if (layers.translucent) {
-      const meshTranslucent = new THREE.Mesh(recover(layers.translucent), this.translucentMaterial)
+      const meshTranslucent = new THREE.Mesh(
+        recover(layers.translucent),
+        this.debugChunkRange.value ? pureColorMaterial : this.translucentMaterial,
+      )
       this.pendingScene.add(meshTranslucent)
       meshes.push(meshTranslucent)
     }
@@ -121,11 +144,7 @@ export class ChunkBlockRenderer implements Renderer {
     scene.remove(...filteredChunks.flatMap(([_, v]) => v))
     filteredChunks.forEach(([k]) => this.chunks.delete(k))
 
-    const recompileChunkY = new Set([
-      ...recompileRange.flatMap(([min, max]) =>
-        Array.from({ length: max - min + 1 }, (_, i) => i + min),
-      ),
-    ])
+    const recompileChunkY = new Set(recompileRange.flatMap(([min, max]) => interval(min, max)))
 
     for (const y of recompileChunkY) {
       for (let z = 0; z <= this.structure.z >> 4; z++) {

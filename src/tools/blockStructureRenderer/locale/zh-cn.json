@@ -2,6 +2,8 @@
   "blockStructureRenderer.optionsCamera": "摄像机",
   "blockStructureRenderer.optionsScene": "场景",
   "blockStructureRenderer.optionsExport": "导出",
+  "blockStructureRenderer.enableOIT": "启用OIT",
+  "blockStructureRenderer.optionsRange": "渲染范围",
   "blockStructureRenderer.lightComputing": "计算光照中...",
   "blockStructureRenderer.compiling": "编译中... ({chunks} 个区块待构建)",
   "blockStructureRenderer.dragTooltip": "拖动控制摄像机",

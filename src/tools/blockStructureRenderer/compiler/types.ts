@@ -44,7 +44,9 @@ export function recover(transferable: TransferableGeometry) {
     const attr = new THREE.BufferAttribute(shallow.array, shallow.itemSize, shallow.normalized)
     geometry.setAttribute(name, attr)
   }
-  geometry.index = transferable.shallowGeometry.index
+  const index = transferable.shallowGeometry.index
+  if (index)
+    geometry.index = new THREE.BufferAttribute(index.array, index.itemSize, index.normalized)
   return geometry
 }
 
@@ -94,9 +96,7 @@ export type WorkerBlockQueryResponse = WorkerQueryResponseImpl<'block', BlockDat
 export type WorkerModelQueryResponse = WorkerQueryResponseImpl<'model', BlockModel, number>
 export type WorkerTextureQueryResponse = WorkerQueryResponseImpl<'texture', TextureRange, number>
 export type WorkerQueryResponse =
-  | WorkerBlockQueryResponse
-  | WorkerModelQueryResponse
-  | WorkerTextureQueryResponse
+  WorkerBlockQueryResponse | WorkerModelQueryResponse | WorkerTextureQueryResponse
 
 export function isSameTextureRange(t1: TextureRange, t2: TextureRange) {
   return t1[0] === t2[0] && t1[1] === t2[1] && t1[2] === t2[2] && t1[3] === t2[3]

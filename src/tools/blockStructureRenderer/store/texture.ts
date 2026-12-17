@@ -1,8 +1,8 @@
+import type { ref } from 'vue'
 import type { TextureRange, TranslucentLevel, WorkerQuery } from '../compiler/types.ts'
 import type { Store } from './store.ts'
 import type { SourceTextureRange } from './types.ts'
 import * as THREE from 'three/webgpu'
-import { computed, ref } from 'vue'
 import { isSameTextureRange } from '../compiler/types.ts'
 import { ATLAS_LOCATION, ATLAS_SIZE } from '../const.ts'
 
@@ -66,8 +66,6 @@ interface AnimatedSpriteData extends SpriteData {
 }
 
 export class TextureManager {
-  readonly shouldAnimate = computed(() => this.animating.value)
-
   private readonly rootNode = new TextureAtlasNode(0, 0, ATLAS_SIZE, ATLAS_SIZE)
   private readonly spriteData = new Map<number, SpriteData | AnimatedSpriteData | null>()
   private readonly resolvedMap = new Map<number, Promise<void>>()
@@ -281,7 +279,7 @@ export class TextureManager {
   }
 
   onTickLoop = () => {
-    if (!this.shouldAnimate.value) return
+    if (!this.animating.value) return
 
     const updates: [TextureRange, TextureRange][] = []
     const interpolates: [TextureRange, TextureRange, TextureRange, number][] = []

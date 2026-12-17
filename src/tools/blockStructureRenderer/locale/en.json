@@ -2,6 +2,8 @@
   "blockStructureRenderer.optionsCamera": "Camera",
   "blockStructureRenderer.optionsScene": "Scene",
   "blockStructureRenderer.optionsExport": "Export",
+  "blockStructureRenderer.enableOIT": "Enable OIT",
+  "blockStructureRenderer.optionsRange": "Render range",
   "blockStructureRenderer.lightComputing": "Computing light...",
   "blockStructureRenderer.compiling": "Compiling... ({chunks} chunk(s) to build)",
   "blockStructureRenderer.dragTooltip": "Drag to control the camera",

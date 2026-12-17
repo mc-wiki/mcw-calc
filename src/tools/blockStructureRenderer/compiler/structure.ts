@@ -155,11 +155,11 @@ export async function compileStructure(payload: StructurePayload) {
     transparent: new FastMergeGeometry(BUFFER_ATTRIBUTES_MAP),
     translucent: new FastMergeGeometry(BUFFER_ATTRIBUTES_MAP),
   }
-  for (let y = 1; y < structure.length - 1; y++) {
+  for (let y = 1; y < structure.length - 2; y++) {
     const xzPlane = structure[y]
-    for (let z = 1; z < xzPlane.length - 1; z++) {
+    for (let z = 1; z < xzPlane.length - 2; z++) {
       const xAxis = xzPlane[z]
-      for (let x = 1; x < xAxis.length - 1; x++) {
+      for (let x = 1; x < xAxis.length - 2; x++) {
         const thisState = structure[y][z][x]
         const [finalX, finalY, finalZ] = [x + xo - 1, y + yo - 1, z + zo - 1]
         const hardcodedData = getHardcodedRenderer(thisState)

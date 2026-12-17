@@ -11,8 +11,8 @@ export class LightUpdater implements Updater {
   private skyLight: number[][][] = []
   private lightStructure: BlockState[][][] = []
 
+  public readonly computing = ref(false)
   private version = 0
-  computing = ref(false)
   private resolving: Promise<void> = Promise.resolve()
   private resolveLight: () => void = () => {}
 
@@ -64,11 +64,7 @@ export class LightUpdater implements Updater {
     const layer = Array.from({ length: this.structure.x - 2 })
       .map((_, i) => Array.from({ length: this.structure.z - 2 }, (_, j) => [i + 1, j + 1]))
       .flat() as [number, number][]
-    const ranges = new Set(
-      [...update, ...remove].flatMap((r) =>
-        Array.from({ length: r.rangeYMax - r.rangeYMin + 1 }, (_, i) => i + r.rangeYMin + 1),
-      ),
-    )
+    const ranges = new Set([...update, ...remove].flatMap((r) => r.heights()))
     const lightPos = [...ranges].map((y) => layer.map(([x, z]) => ({ x, y, z }))).flat()
     this.computing.value = true
     this.resolving = new Promise((resolve) => (this.resolveLight = resolve))

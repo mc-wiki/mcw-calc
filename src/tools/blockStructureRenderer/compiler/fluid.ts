@@ -270,11 +270,11 @@ export async function compileLiquid(
     ),
   )
 
-  for (let y = 1; y < structure.length - 1; y++) {
+  for (let y = 1; y < structure.length - 2; y++) {
     const xzPlane = structure[y]
-    for (let z = 1; z < xzPlane.length - 1; z++) {
+    for (let z = 1; z < xzPlane.length - 2; z++) {
       const xAxis = xzPlane[z]
-      for (let x = 1; x < xAxis.length - 1; x++) {
+      for (let x = 1; x < xAxis.length - 2; x++) {
         const fluidState = fluidData[y][z][x]
         if (fluidState.type === 'air') continue
         const blockState = structure[y][z][x]
