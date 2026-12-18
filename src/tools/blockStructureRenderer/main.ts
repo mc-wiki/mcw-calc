@@ -23,14 +23,14 @@ const i18n = createMcwI18n([import.meta.glob('./locale/*.json', { eager: true })
         ]),
       structure: sz.string().default('AAA,BBB;CCC,BBB'),
       // Additional render object
-      marks: sz.array(sz.string(), ';').default(['0,0,1#191981']),
+      marks: sz.array(sz.string(), ';').default([]),
       // Default options
       cameraPosData: sz.array(sz.string(), ';').default([]),
       orthographic: sz.boolean().default(false),
       animatedTexture: sz.boolean().default(true),
       showInvisibleBlocks: sz.boolean().default(false),
       displayMarks: sz.boolean().default(true),
-      backgroundColor: sz.string().default('#ffffff'),
+      backgroundColor: sz.string().default('#78A7FF'), // plain
       backgroundAlpha: sz.number().default(255),
     })
     .safeParse(await getParams())

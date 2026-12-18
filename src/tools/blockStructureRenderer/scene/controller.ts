@@ -4,7 +4,7 @@ import type { Ref } from 'vue'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import * as THREE from 'three/webgpu'
 import { ref, watch } from 'vue'
-import { VECTOR_Y_ONE, VECTOR_Z_ONE } from '../const.ts'
+import { VECTOR_Y_ONE, VECTOR_Z_NEG_ONE, VECTOR_Z_ONE } from '../const.ts'
 
 type NumberRef = Ref<number, number>
 
@@ -121,9 +121,7 @@ export class SceneController {
     const position = this.disabledCamera.position
     const rotation = this.disabledCamera.rotation
     this.camera.position.set(position.x, position.y, position.z)
-    this.control.target = position
-      .clone()
-      .add(VECTOR_Z_ONE.clone().applyEuler(rotation).applyAxisAngle(VECTOR_Y_ONE, Math.PI))
+    this.control.target = position.clone().add(VECTOR_Z_NEG_ONE.clone().applyEuler(rotation))
     this.control.enableZoom = false
     this.control.enabled = !this.manualMode.value
     this.control.update()

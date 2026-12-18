@@ -23,10 +23,10 @@ export class PostPipeline {
   }
 
   render() {
-    // if (this.enableOIT.value) {
-    //   this.oitPipeline.render()
-    // } else {
+    if (this.enableOIT.value) {
+      this.oitPipeline.render()
+    } else {
       this.renderer.render(this.scene, this.controller.camera)
-    // }
+    }
   }
 }

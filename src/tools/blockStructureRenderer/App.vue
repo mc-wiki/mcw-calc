@@ -305,7 +305,8 @@ watch([debugChunkRange], ([val]) => {
     />
     <div
       v-if="compiling || lightComputing"
-      class="absolute top-1.5 right-1.5 p-2 rounded-sm bg-gray-200 bg-opacity-50"
+      class="absolute top-1.5 right-1.5 p-2 rounded-sm bg-opacity-50"
+      style="background: var(--background-color-base)"
     >
       <span v-if="lightComputing">
         {{ t('blockStructureRenderer.lightComputing') }}
