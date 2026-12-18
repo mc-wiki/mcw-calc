@@ -112,7 +112,7 @@ export class TextureManager {
     this.atlas.minFilter = THREE.NearestFilter
     this.atlas.wrapS = THREE.RepeatWrapping
     this.atlas.wrapT = THREE.RepeatWrapping
-    this.atlas.colorSpace = THREE.SRGBColorSpace
+    this.atlas.colorSpace = THREE.LinearSRGBColorSpace
     this.atlas.generateMipmaps = true
 
     worker.addEventListener('message', (event: MessageEvent<WorkerQuery>) => {

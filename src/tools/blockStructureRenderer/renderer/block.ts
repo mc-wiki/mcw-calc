@@ -1,7 +1,7 @@
 import type { TranslucentLevel, WorkerResponse } from '../compiler/types.ts'
 import type { BlockStructure } from '../store/structure.ts'
 import type { BlockState } from '../store/types.ts'
-import { interval, type Range, type Renderer } from './types.ts'
+import type { Range, Renderer } from './types.ts'
 import { attribute, Fn, NodeType, texture } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { ref } from 'vue'
@@ -10,6 +10,7 @@ import { VECTOR_ONE } from '../const.ts'
 import { generateLightmap } from '../scene/lightmap.ts'
 import { AIR_STATE } from '../store/structure.ts'
 import { TextureManager } from '../store/texture.ts'
+import { interval } from './types.ts'
 
 const COLOR_NODE = Fn((args: { atlas: THREE.Texture; lightmap: THREE.Texture }) => {
   const texColor = texture(args.atlas, attribute('uv', NodeType.VECTOR2))

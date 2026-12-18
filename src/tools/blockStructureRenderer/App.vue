@@ -27,7 +27,7 @@ import { LightUpdater } from './renderer/light.ts'
 import { MarkRenderer } from './renderer/marks.ts'
 import { computeRangeDiff, isSameRange, Range } from './renderer/types.ts'
 import { fromDefaultCameraData, SceneController } from './scene/controller.ts'
-import { exportTextureToFile } from './scene/debug.ts'
+import { exportFramebufferToFile, exportTextureToFile } from './scene/debug.ts'
 import { PostPipeline } from './scene/post-pipeline.ts'
 import { Store } from './store/store.ts'
 import { BlockStructure } from './store/structure.ts'
@@ -90,6 +90,8 @@ async function getRenderer() {
     antialias: false,
     forceWebGL: FORCE_WEBGL_RENDERING,
   }) // Do not enable antialiasing: it makes block edges black
+  renderer.toneMapping = THREE.NoToneMapping
+  renderer.outputColorSpace = THREE.NoColorSpace
   renderer.setPixelRatio(window.devicePixelRatio)
   renderer.domElement.tabIndex = 0
   await renderer.init()
@@ -488,6 +490,11 @@ watch([debugChunkRange], ([val]) => {
             @click="exportTextureToFile(renderer!, chunkRenderer.lightmap, 16, 16, 'lightmap.png')"
           >
             Export lightmap
+          </CdxButton>
+          <CdxButton
+            @click="exportFramebufferToFile(renderer!, scene, controllerRef.camera, 'fb.png')"
+          >
+            Export framebuffer
           </CdxButton>
         </div>
       </BsrPopup>
