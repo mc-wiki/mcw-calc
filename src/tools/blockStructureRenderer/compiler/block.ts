@@ -162,10 +162,14 @@ export async function validateGeometryModel(model: GeometryModel) {
           forceTransparency ? face.texture.substring(0, face.texture.length - 12) : face.texture,
         )
         const [spriteData, spriteTLevel] = (await queryTexture([textureId]))[textureId]
-        blockFaceUV.uvs[0] = spriteData[0] + blockFaceUV.uvs[0] / ATLAS_SIZE
-        blockFaceUV.uvs[2] = spriteData[0] + blockFaceUV.uvs[2] / ATLAS_SIZE
-        blockFaceUV.uvs[1] = 1 - spriteData[1] - blockFaceUV.uvs[1] / ATLAS_SIZE
-        blockFaceUV.uvs[3] = 1 - spriteData[1] - blockFaceUV.uvs[3] / ATLAS_SIZE
+        const spriteWidth = spriteData[2] - spriteData[0]
+        const spriteHeight = spriteData[3] - spriteData[1]
+        const scaleW = spriteWidth / 16
+        const scaleH = spriteHeight / 16
+        blockFaceUV.uvs[0] = spriteData[0] + blockFaceUV.uvs[0] * scaleW
+        blockFaceUV.uvs[2] = spriteData[0] + blockFaceUV.uvs[2] * scaleW
+        blockFaceUV.uvs[1] = 1 - spriteData[1] - blockFaceUV.uvs[1] * scaleH
+        blockFaceUV.uvs[3] = 1 - spriteData[1] - blockFaceUV.uvs[3] * scaleH
         const tLevel = forceTransparency ? 'translucent' : spriteTLevel
 
         const planeGeometry = new THREE.PlaneGeometry(planeWidth, planeHeight)
