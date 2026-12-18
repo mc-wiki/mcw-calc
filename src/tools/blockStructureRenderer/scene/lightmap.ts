@@ -27,7 +27,7 @@ function notGamma(color: THREE.Vector3): THREE.Vector3 {
   const maxComponent = Math.max(color.x, color.y, color.z)
   const maxInverted = 1.0 - maxComponent
   const maxScaled = 1.0 - maxInverted * maxInverted * maxInverted * maxInverted
-  return color.multiplyScalar(maxScaled / maxComponent)
+  return color.clone().multiplyScalar(maxScaled / maxComponent)
 }
 
 function parabolicMixFactor(level: number) {
@@ -55,7 +55,7 @@ export function generateLightmap(info: LightmapInfo): THREE.Texture {
       color = color.addScaledVector(blockLightColor, blockBrightness)
 
       color = color.lerp(
-        color.multiply(VECTOR_BOSS_OVERLAY_MULTIPLIER),
+        color.clone().multiply(VECTOR_BOSS_OVERLAY_MULTIPLIER),
         info.BossOverlayWorldDarkeningFactor,
       )
 

@@ -13,7 +13,6 @@ import type {
 import type { TranslucentLevel } from './types.ts'
 import * as THREE from 'three/webgpu'
 import {
-  ATLAS_SIZE,
   MATRIX_IDENTITY,
   MATRIX_TRANS_TO_CENTER,
   MATRIX_TRANS_TO_CORNER,
