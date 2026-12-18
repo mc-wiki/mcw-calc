@@ -10,6 +10,7 @@
   "blockStructureRenderer.controlHelp": "使用鼠标和键盘来控制摄像机。",
   "blockStructureRenderer.closePopup": "关闭",
   "blockStructureRenderer.orthographic": "使用正交投影",
+  "blockStructureRenderer.lighting.brightness": "亮度",
   "blockStructureRenderer.displayMode": "显示模式",
   "blockStructureRenderer.displayMode.immediate": "立即应用更改",
   "blockStructureRenderer.displayMode.apply": "应用更改",

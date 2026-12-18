@@ -6,10 +6,9 @@ import { attribute, Fn, NodeType, texture } from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { ref } from 'vue'
 import { recover, TransferableGeometry } from '../compiler/types.ts'
-import { VECTOR_ONE } from '../const.ts'
-import { generateLightmap } from '../scene/lightmap.ts'
 import { AIR_STATE } from '../store/structure.ts'
 import { TextureManager } from '../store/texture.ts'
+import { LightmapUpdater } from './lightmap.ts'
 import { interval } from './types.ts'
 
 const COLOR_NODE = Fn((args: { atlas: THREE.Texture; lightmap: THREE.Texture }) => {
@@ -24,7 +23,6 @@ export class ChunkBlockRenderer implements Renderer {
   private readonly pendingSet = new Set<number>()
 
   public readonly pendingSize = ref(0)
-  public readonly lightmap: THREE.Texture
   public readonly debugChunkRange = ref(false)
 
   private pendingScene: THREE.Scene | null = null
@@ -35,36 +33,25 @@ export class ChunkBlockRenderer implements Renderer {
   constructor(
     private readonly worker: Worker,
     private readonly structure: BlockStructure,
+    lightmapUpdater: LightmapUpdater,
     textureMgr: TextureManager,
   ) {
     worker.addEventListener('message', (event: MessageEvent<WorkerResponse>) => {
       if (event.data.type === 'chunk')
         this._onWorkerFinished(event.data.origin, event.data.version, event.data.chunk)
     })
-    // Overworld Light at noon
-    this.lightmap = generateLightmap({
-      AmbientColor: new THREE.Vector3(10 / 255, 10 / 255, 10 / 255),
-      BlockFactor: 1.42516,
-      BlockLightTint: new THREE.Vector3(1, 0.84705, 0.54902),
-      BossOverlayWorldDarkeningFactor: 0,
-      BrightnessFactor: 1,
-      DarknessScale: 0,
-      NightVisionColor: new THREE.Vector3(0.6, 0.6, 0.6),
-      NightVisionFactor: 0,
-      SkyFactor: 1,
-      SkyLightColor: VECTOR_ONE,
-    })
+    const lightmap = lightmapUpdater.lightmap
     this.solidMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap: this.lightmap }),
+      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
       fog: false,
     })
     this.transparentMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap: this.lightmap }),
+      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
       fog: false,
       alphaTest: 0.1,
     })
     this.translucentMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap: this.lightmap }),
+      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
       fog: false,
       depthWrite: false,
       transparent: true,

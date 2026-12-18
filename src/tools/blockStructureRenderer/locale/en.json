@@ -10,6 +10,7 @@
   "blockStructureRenderer.controlHelp": "Use your mouse and keyboard to control the camera.",
   "blockStructureRenderer.closePopup": "Close",
   "blockStructureRenderer.orthographic": "Orthographic view",
+  "blockStructureRenderer.lighting.brightness": "Brightness",
   "blockStructureRenderer.displayMode": "Display mode",
   "blockStructureRenderer.displayMode.immediate": "Immediately apply changes",
   "blockStructureRenderer.displayMode.apply": "Apply changes",

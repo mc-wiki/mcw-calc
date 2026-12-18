@@ -69,7 +69,8 @@ export function computeRangeDiff(
 }
 
 export interface Updater {
-  onDisplayRangeChanged: (
+  onTickLoop?: (tick: number) => void
+  onDisplayRangeChanged?: (
     scene: THREE.Scene,
     display: Range,
     updates: Range[],

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CLightmapInfo } from './renderer/lightmap.ts'
 import type { Renderer, Updater } from './renderer/types.ts'
 import {
   CdxButton,
@@ -24,6 +25,7 @@ import { DEBUG_MODE, FORCE_WEBGL_RENDERING } from './const.ts'
 import { ChunkBlockRenderer } from './renderer/block.ts'
 import { InvisibleBlockRenderer } from './renderer/invisible.ts'
 import { LightUpdater } from './renderer/light.ts'
+import { LightmapUpdater, OVERWORLD_PRESET } from './renderer/lightmap.ts'
 import { MarkRenderer } from './renderer/marks.ts'
 import { computeRangeDiff, isSameRange, Range } from './renderer/types.ts'
 import { fromDefaultCameraData, SceneController } from './scene/controller.ts'
@@ -57,6 +59,7 @@ const controllerRef = ref<SceneController>(null)
 // @ts-ignore lazy model binding
 const postPipelineRef = ref<PostPipeline>(null)
 const scene = new THREE.Scene()
+const ticks = ref(0)
 
 // Ranges ------------------------------------------------------------------------------------------
 const structure = new BlockStructure(props.structure, props.blocks)
@@ -74,8 +77,10 @@ const textureMgr = new TextureManager(animating, store, worker)
 
 const lightUpdater = new LightUpdater(updateLight, worker, structure)
 const lightComputing = computed(() => lightUpdater.computing.value)
-const updaterArray: Updater[] = [lightUpdater]
-const chunkRenderer = new ChunkBlockRenderer(worker, structure, textureMgr)
+const lightmapInfo = ref<CLightmapInfo>({ brightness: 50 })
+const lightmapUpdater = new LightmapUpdater(OVERWORLD_PRESET, lightmapInfo)
+const updaterArray: Updater[] = [lightUpdater, lightmapUpdater]
+const chunkRenderer = new ChunkBlockRenderer(worker, structure, lightmapUpdater, textureMgr)
 const compiling = computed(() => chunkRenderer.pendingSize.value > 0)
 const markRenderer = new MarkRenderer(displayMarks, structure.y, props.marks)
 const invisibleRenderer = new InvisibleBlockRenderer(invisibleBlocks, structure)
@@ -120,12 +125,16 @@ function onAnimateLoop(
 }
 
 function doTickLoop() {
+  const tickNow = ticks.value
+  ticks.value += 1
   textureMgr.onTickLoop()
+  updaterArray.forEach((r) => r.onTickLoop?.(tickNow))
+  rendererArray.forEach((r) => r.onTickLoop?.(tickNow))
 }
 
 function recompile(display: Range, update: Range[], remove: Range[] = []) {
-  updaterArray.forEach((r) => r.onDisplayRangeChanged(scene, display, update, remove))
-  rendererArray.forEach((r) => r.onDisplayRangeChanged(scene, display, update, remove))
+  updaterArray.forEach((r) => r.onDisplayRangeChanged?.(scene, display, update, remove))
+  rendererArray.forEach((r) => r.onDisplayRangeChanged?.(scene, display, update, remove))
 }
 
 onMounted(async () => {
@@ -134,7 +143,7 @@ onMounted(async () => {
     renderTarget.value.appendChild(renderer.domElement)
     const controller = new SceneController(
       {
-        fov: 60,
+        fov: 70,
         zoom: 1,
         ...fromDefaultCameraData(props.cameraPosData ?? []),
       },
@@ -334,6 +343,17 @@ watch([debugChunkRange], ([val]) => {
           />
           <template #label>{{ t('blockStructureRenderer.backgroundAlpha') }}</template>
         </CdxField>
+        <CdxField>
+          <CdxTextInput
+            id="gamma"
+            v-model="lightmapInfo.brightness"
+            input-type="number"
+            :min="0"
+            :max="100"
+            step="1"
+          />
+          <template #label>{{ t('blockStructureRenderer.lighting.brightness') }}</template>
+        </CdxField>
       </BsrPopup>
       <BsrPopup :name="t('blockStructureRenderer.optionsRange')" :icon="cdxIconThreeDimensional">
         <CdxField>
@@ -487,7 +507,9 @@ watch([debugChunkRange], ([val]) => {
           <CdxCheckbox v-model="showAtlas"> Show Atlas </CdxCheckbox>
           <CdxCheckbox v-model="debugChunkRange"> Debug Chunk Range </CdxCheckbox>
           <CdxButton
-            @click="exportTextureToFile(renderer!, chunkRenderer.lightmap, 16, 16, 'lightmap.png')"
+            @click="
+              exportTextureToFile(renderer!, lightmapUpdater.lightmap, 16, 16, 'lightmap.png')
+            "
           >
             Export lightmap
           </CdxButton>
