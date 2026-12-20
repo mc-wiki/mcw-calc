@@ -194,6 +194,6 @@ export interface PartPose {
   rotation?: [NumberProvider, NumberProvider, NumberProvider]
   offset?: [NumberProvider, NumberProvider, NumberProvider]
   scale?: { all: NumberProvider } | [NumberProvider, NumberProvider, NumberProvider]
-  order?: ('rotation' | 'offset' | 'scale')[]
+  tint?: [NumberProvider, NumberProvider, NumberProvider]
   shouldSkip?: string
 }

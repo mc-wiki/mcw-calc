@@ -259,11 +259,19 @@ function compilePart(
   if (part.pose.some((p) => p.shouldSkip && variables[p.shouldSkip] === 1)) return
   poseStack.pushPose()
   part.pose.forEach((p) => compilePose(poseStack, p, state, variables))
+  const tint = [...part.pose].reverse().find((p) => !!p.tint)?.tint
+  const nextColor = tint
+    ? new THREE.Color(
+        computeNumberProvider(tint[0], state, variables) / 255,
+        computeNumberProvider(tint[1], state, variables) / 255,
+        computeNumberProvider(tint[2], state, variables) / 255,
+      )
+    : lightColor
   if (part.faces)
-    compileFaces(part.faces, poseStack.last(), geometry, textureSprite, lightCoords, lightColor)
+    compileFaces(part.faces, poseStack.last(), geometry, textureSprite, lightCoords, nextColor)
   if (part.children)
     part.children.forEach((p) =>
-      compilePart(p, poseStack, geometry, textureSprite, lightCoords, lightColor, state, variables),
+      compilePart(p, poseStack, geometry, textureSprite, lightCoords, nextColor, state, variables),
     )
   poseStack.popPose()
 }
