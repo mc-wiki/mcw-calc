@@ -1,4 +1,4 @@
-import type { DirectionName } from '../store/types.ts'
+import type { DirectionName, EntityRenderType } from '../store/types.ts'
 import type {
   GeometryCollection,
   GeometryElement,
@@ -19,9 +19,9 @@ import {
 } from './ao.ts'
 import { getOrCreateModelCollection, validateGeometryModel } from './block.ts'
 import { compileLiquid } from './fluid.ts'
+import { ENTITY_ATTRIBUTES_MAP, renderHardcodedModel } from './hardcoded.ts'
 import { DIRECTION_REVERSE, isOcclusion, moveTowards } from './math.ts'
 import { hardcodedSkipRendering } from './occludes.ts'
-import { getHardcodedRenderer } from './special.ts'
 import { hardcodedBlockTint } from './tint.ts'
 import { TransferableGeometry } from './types.ts'
 import { queryBlock } from './worker.ts'
@@ -150,11 +150,23 @@ export async function compileStructure(payload: StructurePayload) {
     return structure[y - yo + 1]?.[z - zo + 1]?.[x - xo + 1] ?? AIR_STATE
   }
 
-  const layers: Record<TranslucentLevel, FastMergeGeometry<keyof typeof BUFFER_ATTRIBUTES_MAP>> = {
+  const chunkLayers: Record<
+    TranslucentLevel,
+    FastMergeGeometry<keyof typeof BUFFER_ATTRIBUTES_MAP>
+  > = {
     solid: new FastMergeGeometry(BUFFER_ATTRIBUTES_MAP),
     transparent: new FastMergeGeometry(BUFFER_ATTRIBUTES_MAP),
     translucent: new FastMergeGeometry(BUFFER_ATTRIBUTES_MAP),
   }
+  const entityLayers: Record<
+    EntityRenderType,
+    FastMergeGeometry<keyof typeof ENTITY_ATTRIBUTES_MAP>
+  > = {
+    entity_solid: new FastMergeGeometry(ENTITY_ATTRIBUTES_MAP),
+    entity_cutout: new FastMergeGeometry(ENTITY_ATTRIBUTES_MAP),
+    entity_cutout_cull: new FastMergeGeometry(ENTITY_ATTRIBUTES_MAP),
+  }
+
   for (let y = 1; y < structure.length - 2; y++) {
     const xzPlane = structure[y]
     for (let z = 1; z < xzPlane.length - 2; z++) {
@@ -162,14 +174,17 @@ export async function compileStructure(payload: StructurePayload) {
       for (let x = 1; x < xAxis.length - 2; x++) {
         const thisState = structure[y][z][x]
         const [finalX, finalY, finalZ] = [x + xo - 1, y + yo - 1, z + zo - 1]
-        const hardcodedData = getHardcodedRenderer(thisState)
+
+        const hardcodedData = blockData[thisState.name].hardcoded
         if (hardcodedData) {
-          const computedLayers = hardcodedData.renderer([finalX, finalY, finalZ], thisState)
-          if (!computedLayers) continue
-          layers.solid.merge(computedLayers.solid)
-          layers.transparent.merge(computedLayers.transparent)
-          layers.translucent.merge(computedLayers.translucent)
-          if (!hardcodedData.model) continue
+          await renderHardcodedModel(
+            entityLayers,
+            [finalX, finalY, finalZ],
+            thisState,
+            hardcodedData,
+            lighter,
+          )
+          if (hardcodedData.mode !== 'model') continue
         }
 
         const collection = keys.get(transformed[y][z][x])!
@@ -196,7 +211,7 @@ export async function compileStructure(payload: StructurePayload) {
                 if (tint) colorApply(lightColor, tint)
               }
 
-              layers[l as TranslucentLevel].pushFace({
+              chunkLayers[l as TranslucentLevel].pushFace({
                 position: _translatePlane(positionAttr, finalX, finalY, finalZ),
                 uv: element.element.getAttribute('uv').array,
                 uv2: lightCoords.map(unpackToShader).flat(),
@@ -306,9 +321,12 @@ export async function compileStructure(payload: StructurePayload) {
   }
 
   const liquidLayer = await compileLiquid(payload, occlusions, liquidData)
-  layers.translucent.merge(liquidLayer)
+  chunkLayers.translucent.merge(liquidLayer)
 
-  const result: [string, TransferableGeometry][] = Object.entries(layers)
+  const result: [string, TransferableGeometry][] = [
+    ...Object.entries(chunkLayers),
+    ...Object.entries(entityLayers),
+  ]
     .filter(([_, b]) => b.notEmpty())
     .map(([t, b]) => [t, new TransferableGeometry(b.finalize())])
 

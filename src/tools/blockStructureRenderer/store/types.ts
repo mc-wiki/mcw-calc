@@ -37,6 +37,7 @@ export interface BlockData {
   liquid: Record<string, LiquidComputationData>
   occlusion: Record<string, OcclusionFaceData>
   special: number[]
+  hardcoded?: HardcodedModelDefinition
 }
 
 export interface BlockStateModelCollection {
@@ -142,4 +143,56 @@ export function stateToKey(state: BlockState, waterlogged = false) {
     .map(([k, v]) => `${k}=${v}`)
     .join(',')
   return `${state.name}[${propertiesString}]`
+}
+
+// Hardcoded Model ---------------------------------------------------------------------------------
+export type EntityRenderType = 'entity_solid' | 'entity_cutout' | 'entity_cutout_cull'
+
+export interface HardcodedModelDefinition {
+  mode?: 'no_model' | 'model'
+  ops?: string[] // combine-chest
+  vars?: Record<string, number | NumberProvider | boolean>
+  layer?: EntityRenderType
+  model?: Omit<PartDefinition, 'pose' | 'name'> & {
+    pose?: PartPose | [number, number, number] | { seq: PartPose[] }
+    texSize: [number, number]
+    texIndex?: NumberProvider
+  }
+}
+
+export interface PartSelection {
+  when: Record<string, string> | AndCondition | OrCondition
+  model: PartDefinition
+}
+
+export interface PartDefinition {
+  pose: PartPose | [number, number, number] | { seq: PartPose[] }
+  cubes?: (CubeDefinition | SimplifiedCubeDefinition)[]
+  children?: Record<string, PartDefinition | PartSelection[]>
+}
+
+export interface CubeDefinition {
+  comment?: string
+  texCoords: [number, number]
+  origin: [number, number, number]
+  dim: [number, number, number]
+  texScale?: [number, number]
+  grow?: [number, number, number]
+  mirror?: boolean
+  faces?: DirectionName[] | { exclude: DirectionName[] }
+}
+
+export type SimplifiedCubeDefinition = number[] & { length: 8 } // x, y, z, w, h, d, xtex, ytex
+
+export type NumberProvider =
+  | number
+  | { name: string }
+  | { when: Record<string, string> | AndCondition | OrCondition; value: NumberProvider }[]
+
+export interface PartPose {
+  rotation?: [NumberProvider, NumberProvider, NumberProvider]
+  offset?: [NumberProvider, NumberProvider, NumberProvider]
+  scale?: { all: NumberProvider } | [NumberProvider, NumberProvider, NumberProvider]
+  order?: ('rotation' | 'offset' | 'scale')[]
+  shouldSkip?: string
 }

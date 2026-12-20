@@ -1,8 +1,20 @@
 import type { TranslucentLevel, WorkerResponse } from '../compiler/types.ts'
 import type { BlockStructure } from '../store/structure.ts'
-import type { BlockState } from '../store/types.ts'
+import type { BlockState, EntityRenderType } from '../store/types.ts'
 import type { Range, Renderer } from './types.ts'
-import { attribute, Fn, NodeType, texture } from 'three/tsl'
+import {
+  attribute,
+  Fn,
+  frontFacing,
+  NodeType,
+  positionLocal,
+  select,
+  texture,
+  uniform,
+  varyingProperty,
+  vec2,
+  vec4,
+} from 'three/tsl'
 import * as THREE from 'three/webgpu'
 import { ref } from 'vue'
 import { recover, TransferableGeometry } from '../compiler/types.ts'
@@ -11,10 +23,41 @@ import { TextureManager } from '../store/texture.ts'
 import { LightmapUpdater } from './lightmap.ts'
 import { interval } from './types.ts'
 
-const COLOR_NODE = Fn((args: { atlas: THREE.Texture; lightmap: THREE.Texture }) => {
+const TERRAIN_COLOR_NODE = Fn((args: { atlas: THREE.Texture; lightmap: THREE.Texture }) => {
   const texColor = texture(args.atlas, attribute('uv', NodeType.VECTOR2))
   const lightMapColor = texture(args.lightmap, attribute('uv2', NodeType.VECTOR2))
   return texColor.mul(attribute('color', NodeType.VECTOR4).mul(lightMapColor))
+})
+
+const LIGHT_DIRECTION_0 = uniform(new THREE.Vector3(0.2, 1.0, -0.7).normalize())
+const LIGHT_DIRECTION_1 = uniform(new THREE.Vector3(-0.2, 1.0, 0.7).normalize())
+
+const varyingVertexPerFaceColorBack = varyingProperty('vec4', 'VertexPerFaceColorBack')
+const varyingVertexPerFaceColorFront = varyingProperty('vec4', 'VertexPerFaceColorFront')
+const varyingLightmapColor = varyingProperty('vec4', 'lightMapColor')
+
+const ENTITY_POSITION_NODE = Fn((args: { lightmap: THREE.Texture }) => {
+  const normal = attribute('normal', NodeType.VECTOR3)
+  const light = vec2(LIGHT_DIRECTION_0.dot(normal), LIGHT_DIRECTION_1.dot(normal))
+  const color = attribute('color', NodeType.VECTOR4)
+  const positiveLightVal = light.max(vec2())
+  const positiveLightAccum = positiveLightVal.x.add(positiveLightVal.y).mul(0.6).add(0.4).min(1)
+  const negativeLightVal = light.negate().max(vec2())
+  const negativeLightAccum = negativeLightVal.x.add(negativeLightVal.y).mul(0.6).add(0.4).min(1)
+  varyingVertexPerFaceColorFront.assign(vec4(color.rgb.mul(positiveLightAccum), color.a))
+  varyingVertexPerFaceColorBack.assign(vec4(color.rgb.mul(negativeLightAccum), color.a))
+  varyingLightmapColor.assign(texture(args.lightmap, attribute('uv2', NodeType.VECTOR2)))
+  return positionLocal.toVar()
+})
+
+const ENTITY_COLOR_NODE = Fn((args: { atlas: THREE.Texture }) => {
+  const texColor = texture(args.atlas, attribute('uv', NodeType.VECTOR2))
+  const faceVertexColor = select(
+    frontFacing,
+    varyingVertexPerFaceColorFront,
+    varyingVertexPerFaceColorBack,
+  )
+  return texColor.mul(faceVertexColor).mul(varyingLightmapColor)
 })
 
 export class ChunkBlockRenderer implements Renderer {
@@ -29,6 +72,9 @@ export class ChunkBlockRenderer implements Renderer {
   private readonly solidMaterial: THREE.Material
   private readonly transparentMaterial: THREE.Material
   private readonly translucentMaterial: THREE.Material
+  private readonly entitySolidMaterial: THREE.Material
+  private readonly entityCutoutMaterial: THREE.Material
+  private readonly entityCutoutCullMaterial: THREE.Material
 
   constructor(
     private readonly worker: Worker,
@@ -42,19 +88,37 @@ export class ChunkBlockRenderer implements Renderer {
     })
     const lightmap = lightmapUpdater.lightmap
     this.solidMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
+      colorNode: TERRAIN_COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
       fog: false,
     })
     this.transparentMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
+      colorNode: TERRAIN_COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
       fog: false,
       alphaTest: 0.1,
     })
     this.translucentMaterial = new THREE.MeshBasicNodeMaterial({
-      colorNode: COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
+      colorNode: TERRAIN_COLOR_NODE({ atlas: textureMgr.atlas, lightmap }),
       fog: false,
       depthWrite: false,
       transparent: true,
+    })
+    this.entitySolidMaterial = new THREE.MeshBasicNodeMaterial({
+      positionNode: ENTITY_POSITION_NODE({ lightmap }),
+      colorNode: ENTITY_COLOR_NODE({ atlas: textureMgr.atlas }),
+      fog: false,
+    })
+    this.entityCutoutMaterial = new THREE.MeshBasicNodeMaterial({
+      positionNode: ENTITY_POSITION_NODE({ lightmap }),
+      colorNode: ENTITY_COLOR_NODE({ atlas: textureMgr.atlas }),
+      side: THREE.DoubleSide,
+      fog: false,
+      alphaTest: 0.1,
+    })
+    this.entityCutoutCullMaterial = new THREE.MeshBasicNodeMaterial({
+      positionNode: ENTITY_POSITION_NODE({ lightmap }),
+      colorNode: ENTITY_COLOR_NODE({ atlas: textureMgr.atlas }),
+      fog: false,
+      alphaTest: 0.1,
     })
   }
 
@@ -65,7 +129,7 @@ export class ChunkBlockRenderer implements Renderer {
   _onWorkerFinished(
     origin: THREE.Vector3,
     version: number,
-    layers: Record<TranslucentLevel, TransferableGeometry>,
+    layers: Record<TranslucentLevel | EntityRenderType, TransferableGeometry>,
   ): void {
     const key = this._key(origin)
     if (this.versions.get(key) !== version || this.chunks.has(key)) return
@@ -84,30 +148,23 @@ export class ChunkBlockRenderer implements Renderer {
     })
 
     const meshes: THREE.Mesh[] = []
-    if (layers.solid) {
-      const meshSolid = new THREE.Mesh(
-        recover(layers.solid),
-        this.debugChunkRange.value ? pureColorMaterial : this.solidMaterial,
-      )
-      this.pendingScene.add(meshSolid)
-      meshes.push(meshSolid)
+    const _checkPush = (type: TranslucentLevel | EntityRenderType, material: THREE.Material) => {
+      if (layers[type]) {
+        const mesh = new THREE.Mesh(
+          recover(layers[type]),
+          this.debugChunkRange.value ? pureColorMaterial : material,
+        )
+        this.pendingScene!.add(mesh)
+        meshes.push(mesh)
+      }
     }
-    if (layers.transparent) {
-      const meshTransparent = new THREE.Mesh(
-        recover(layers.transparent),
-        this.debugChunkRange.value ? pureColorMaterial : this.transparentMaterial,
-      )
-      this.pendingScene.add(meshTransparent)
-      meshes.push(meshTransparent)
-    }
-    if (layers.translucent) {
-      const meshTranslucent = new THREE.Mesh(
-        recover(layers.translucent),
-        this.debugChunkRange.value ? pureColorMaterial : this.translucentMaterial,
-      )
-      this.pendingScene.add(meshTranslucent)
-      meshes.push(meshTranslucent)
-    }
+
+    _checkPush('translucent', this.translucentMaterial)
+    _checkPush('solid', this.solidMaterial)
+    _checkPush('transparent', this.transparentMaterial)
+    _checkPush('entity_solid', this.entitySolidMaterial)
+    _checkPush('entity_cutout', this.entityCutoutMaterial)
+    _checkPush('entity_cutout_cull', this.entityCutoutCullMaterial)
 
     this.chunks.set(key, meshes)
     this.pendingSet.delete(key)

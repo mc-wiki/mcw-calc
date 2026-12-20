@@ -50,8 +50,8 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const backgroundColor = ref(props.backgroundColorDefault)
-const backgroundAlpha = ref(props.backgroundAlphaDefault)
+const bgColor = ref(props.backgroundColorDefault)
+const bgAlpha = ref(props.backgroundAlphaDefault)
 
 const renderTarget = useTemplateRef('render-target')
 // @ts-ignore lazy model binding
@@ -100,7 +100,7 @@ async function getRenderer() {
   renderer.setPixelRatio(window.devicePixelRatio)
   renderer.domElement.tabIndex = 0
   await renderer.init()
-  renderer.setClearColor(backgroundColor.value, backgroundAlpha.value / 255)
+  renderer.setClearColor(bgColor.value, bgAlpha.value / 255)
   return renderer
 }
 
@@ -237,10 +237,9 @@ watch([displayMode, yRangeMin, yRangeMax, ySelected], () => {
 })
 
 // Watchers for Rendering --------------------------------------------------------------------------
-watch([backgroundAlpha], async () =>
-  (await getRenderer()).setClearAlpha(backgroundAlpha.value / 255),
+watch([bgColor, bgAlpha], async ([color, alpha]) =>
+  (await getRenderer()).setClearColor(color, alpha / 255),
 )
-watch([backgroundColor], async () => (await getRenderer()).setClearColor(backgroundColor.value))
 
 watch([updateLight], (val) => {
   if (!val) return
@@ -330,13 +329,13 @@ watch([debugChunkRange], ([val]) => {
         <!--          {{ t('blockStructureRenderer.enableOIT') }}-->
         <!--        </CdxCheckbox>-->
         <CdxField>
-          <input id="colorPicker" v-model="backgroundColor" type="color" />
+          <input id="colorPicker" v-model="bgColor" type="color" />
           <template #label>{{ t('blockStructureRenderer.backgroundColor') }}</template>
         </CdxField>
         <CdxField>
           <CdxTextInput
             id="backgroundAlpha"
-            v-model="backgroundAlpha"
+            v-model="bgAlpha"
             input-type="number"
             :min="0"
             :max="255"

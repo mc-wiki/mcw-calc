@@ -233,19 +233,19 @@ export async function validateGeometryModel(model: GeometryModel) {
 
 // Model Selection Algorithm -----------------------------------------------------------------------
 
-function _conditionMatch(
+export function conditionMatch(
   condition: Record<string, string> | AndCondition | OrCondition,
   blockProperties: Record<string, string>,
 ): boolean {
   if ('AND' in condition) {
     return (condition as AndCondition).AND.every(
       (part: Record<string, string> | AndCondition | OrCondition) =>
-        _conditionMatch(part, blockProperties),
+        conditionMatch(part, blockProperties),
     )
   } else if ('OR' in condition) {
     return (condition as OrCondition).OR.some(
       (part: Record<string, string> | AndCondition | OrCondition) =>
-        _conditionMatch(part, blockProperties),
+        conditionMatch(part, blockProperties),
     )
   } else {
     return Object.entries(condition).every(([key, value]) => {
@@ -281,7 +281,7 @@ async function _chooseModel(
     }
   } else {
     const matchingPart = modelCollection.multipart!.filter((part) =>
-      _conditionMatch(part.when ?? {}, blockProperties),
+      conditionMatch(part.when ?? {}, blockProperties),
     )
     if (matchingPart.length === 0) return []
     return matchingPart.map((part) => part.apply)

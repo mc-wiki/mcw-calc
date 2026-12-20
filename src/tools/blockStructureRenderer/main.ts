@@ -23,7 +23,7 @@ const i18n = createMcwI18n([import.meta.glob('./locale/*.json', { eager: true })
         ]),
       structure: sz.string().default('AAA,BBB;CCC,BBB'),
       // Additional render object
-      marks: sz.array(sz.string(), ';').default([]),
+      marks: sz.array(sz.string(), ';').default(['0,0,0;#114514']),
       // Default options
       cameraPosData: sz.array(sz.string(), ';').default([]),
       orthographic: sz.boolean().default(false),

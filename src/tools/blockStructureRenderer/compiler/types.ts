@@ -1,4 +1,4 @@
-import type { BlockData, BlockModel, BlockState } from '../store/types.ts'
+import type { BlockData, BlockModel, BlockState, EntityRenderType } from '../store/types.ts'
 import * as THREE from 'three/webgpu'
 
 export interface LightPos {
@@ -76,7 +76,7 @@ export interface WorkerChunkResponse {
   type: 'chunk'
   version: number
   origin: THREE.Vector3
-  chunk: Record<TranslucentLevel, TransferableGeometry>
+  chunk: Record<TranslucentLevel | EntityRenderType, TransferableGeometry>
 }
 
 export interface WorkerQueryResponseImpl<

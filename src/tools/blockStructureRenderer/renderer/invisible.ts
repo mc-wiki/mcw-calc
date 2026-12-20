@@ -3,9 +3,9 @@
 import type { ref } from 'vue'
 import type { BlockStructure } from '../store/structure.ts'
 import type { Range, Renderer } from './types.ts'
+import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import * as THREE from 'three/webgpu'
 import { limitRange } from './types.ts'
-import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 
 const INVISIBLE_BLOCK_COLOR = {
   air: new THREE.Color(0.5, 0.5, 1),
