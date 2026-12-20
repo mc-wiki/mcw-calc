@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
+import type { Settings } from './worker'
 
 import { CdxAccordion, CdxButton, CdxCheckbox, CdxField, CdxRadio } from '@wikimedia/codex'
 import { computed, ref, watch } from 'vue'
-import type { Settings } from './worker'
-
-const { t } = useI18n()
+import { useI18n } from 'vue-i18n'
 
 const props = defineProps<{ settings: Settings }>()
+
 const emit = defineEmits<{ 'update:settings': [settings: Settings] }>()
+
+const { t } = useI18n()
 
 const draftSettings = ref<Settings>(JSON.parse(JSON.stringify(props.settings)))
 
@@ -44,7 +45,7 @@ function applySettings() {
           v-model="draftSettings.edition"
           name="edition"
           :inline="true"
-          :input-value="'java'"
+          input-value="java"
         >
           {{ t('anvilHelper.java') }}
         </CdxRadio>
@@ -52,7 +53,7 @@ function applySettings() {
           v-model="draftSettings.edition"
           name="edition"
           :inline="true"
-          :input-value="'bedrock'"
+          input-value="bedrock"
         >
           {{ t('anvilHelper.bedrock') }}
         </CdxRadio>
@@ -61,13 +62,13 @@ function applySettings() {
         <template #label>
           <span class="text-lg">{{ t('anvilHelper.settings.optimizationGoal') }}</span>
         </template>
-        <CdxRadio v-model="draftSettings.mode" name="mode" :input-value="'leastXp'">
+        <CdxRadio v-model="draftSettings.mode" name="mode" input-value="leastXp">
           {{ t('anvilHelper.leastXp') }}
         </CdxRadio>
-        <CdxRadio v-model="draftSettings.mode" name="mode" :input-value="'leastLvl'">
+        <CdxRadio v-model="draftSettings.mode" name="mode" input-value="leastLvl">
           {{ t('anvilHelper.leastLvl') }}
         </CdxRadio>
-        <CdxRadio v-model="draftSettings.mode" name="mode" :input-value="'leastRepairCost'">
+        <CdxRadio v-model="draftSettings.mode" name="mode" input-value="leastRepairCost">
           {{ t('anvilHelper.leastRepairCost') }}
         </CdxRadio>
       </CdxField>
@@ -92,7 +93,7 @@ function applySettings() {
       </CdxField>
       <div v-if="hasDraftChanges" class="flex flex-wrap items-center gap-x-5 gap-y-2 warning">
         {{ t('anvilHelper.settings.applyWarning') }}
-        <CdxButton action="destructive" @click="applySettings()" class="min-h-0">
+        <CdxButton action="destructive" class="min-h-0" @click="applySettings()">
           {{ t('anvilHelper.settings.apply') }}
         </CdxButton>
       </div>

@@ -27,8 +27,7 @@
 
     "anvilHelper.customInputs.caption": "Input Items",
     "anvilHelper.customInputs.items": "Items",
-    "anvilHelper.customInputs.itemType": "Item Type",
-    "anvilHelper.customInputs.enchantments": "Enchantments",
+    "anvilHelper.customInputs.item": "Item",
     "anvilHelper.customInputs.workPenalty": "Prior Work Penalty",
     "anvilHelper.customInputs.actions": "Actions",
 

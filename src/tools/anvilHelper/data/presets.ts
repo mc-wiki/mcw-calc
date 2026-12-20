@@ -4,13 +4,10 @@
  * Skip two curse enchantments, and items if they can only enchant
  * with these two enchantments.
  */
-import {
-  getAllEnchantmentIds,
-  getAllItemIds,
-  getEnchantmentInfo,
-  type EnchantmentInfo,
-} from '@/utils/enchantment'
-import { newEnchantment, newItem, type Item } from '../worker'
+import type { Item } from '../worker'
+import type { EnchantmentInfo } from '@/utils/enchantment'
+import { getAllEnchantmentIds, getAllItemIds, getEnchantmentInfo } from '@/utils/enchantment'
+import { newEnchantment, newItem } from '../worker'
 
 const BOOK = 'enchanted_book'
 

@@ -65,8 +65,8 @@ export const fallbackImage = 'en:Blank.png'
 const xpOrbMin = [-32767, 3, 7, 17, 37, 73, 149, 307, 617, 1237, 2477, 32768]
 
 export function getXpOrbImageName(xp: number) {
-  let e1 = xpOrbMin.findIndex((e) => e > xp)
-  console.log(e1)
+  const e1 = xpOrbMin.findIndex((e) => e > xp)
+
   if (e1 !== -1) {
     return `Experience_Orb_Value_${xpOrbMin[e1 - 1]}-${xpOrbMin[e1] - 1}.png`
   } else {
@@ -74,7 +74,7 @@ export function getXpOrbImageName(xp: number) {
   }
 }
 
-export function getEnchantedItemImageLink(name: string, enchanted: boolean) {
+export function getItemImageLink(name: string, enchanted: boolean) {
   if (enchanted) {
     return getImageLink(
       `zh:${enchantedItemIcon[name as keyof typeof enchantedItemIcon] || fallbackImage}`,

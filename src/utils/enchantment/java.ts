@@ -1,4 +1,5 @@
-import { parseRawEnchantmentInfo, type EnchantmentInfo } from '.'
+import type { EnchantmentInfo } from '.'
+import { parseRawEnchantmentInfo } from '.'
 import rawData from './data/java.json'
 
 export const enchantmentRegistryJE: Record<string, EnchantmentInfo> = Object.fromEntries(

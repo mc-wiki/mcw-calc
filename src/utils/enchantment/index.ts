@@ -1,3 +1,6 @@
+import { enchantmentRegistryBE, itemBE } from './bedrock'
+import { enchantmentRegistryJE, itemJE } from './java'
+
 export interface Enchantment {
   id: string
   level: number
@@ -23,6 +26,8 @@ export interface RawEnchantmentInfo {
 }
 
 export function parseRawEnchantmentInfo(id: string, raw: RawEnchantmentInfo): EnchantmentInfo {
+  // avoid containing itself
+  const exclusiveEnchantments = raw.exclusive_enchantments?.filter((v) => v !== id) ?? []
   return {
     id,
     anvilCost: raw.anvil_cost ?? 0,
@@ -30,12 +35,9 @@ export function parseRawEnchantmentInfo(id: string, raw: RawEnchantmentInfo): En
     weight: raw.weight ?? 1,
     supportedItems: raw.supported_items ?? [],
     primaryItems: raw.primary_items ?? [],
-    exclusiveEnchantments: raw.exclusive_enchantments ?? [],
+    exclusiveEnchantments,
   }
 }
-
-import { enchantmentRegistryBE, itemBE } from './bedrock'
-import { enchantmentRegistryJE, itemJE } from './java'
 
 export function getEnchantmentInfo(enchantmentId: string, edition: 'java' | 'bedrock') {
   return edition === 'java'
@@ -44,7 +46,7 @@ export function getEnchantmentInfo(enchantmentId: string, edition: 'java' | 'bed
 }
 
 export function getAllEnchantmentIds(edition: 'java' | 'bedrock') {
-  let result = new Set(
+  const result = new Set(
     Object.keys(edition === 'java' ? enchantmentRegistryJE : enchantmentRegistryBE),
   )
   return [...result]

@@ -1,23 +1,22 @@
 <script setup lang="ts">
-import { useI18n } from 'vue-i18n'
-
-import type { Enchantment } from '@/utils/enchantment'
-import { getImageLink } from '@/utils/image'
-import { getEnchantedItemImageLink } from './data/image'
 import type { Item } from './worker'
+import type { Enchantment } from '@/utils/enchantment'
 
-const { t } = useI18n()
+import { useI18n } from 'vue-i18n'
+import { getItemImageLink } from './data/image'
 
 const props = defineProps<{ item: Item; idx?: number; inputItemsLength?: number }>()
+
+const { t } = useI18n()
 
 function handleEnchantedImgError(event: Event, itemType: string) {
   const imgEl = event.currentTarget as HTMLImageElement
   if (imgEl.src.endsWith('.gif')) {
-    let newsrc = getEnchantedItemImageLink(itemType, false)
+    const newsrc = getItemImageLink(itemType, false)
     console.warn(`${imgEl.src} not found, using '${newsrc}' instead.`)
     imgEl.src = newsrc
   } else {
-    imgEl.src = getImageLink('No image.svg')
+    imgEl.style.display = "none"
     imgEl.onerror = null
   }
 }
@@ -26,7 +25,7 @@ function handleEnchantedImgError(event: Event, itemType: string) {
   <div class="flex flex-row items-start flex-wrap gap-2">
     <img
       :src="
-        getEnchantedItemImageLink(
+        getItemImageLink(
           item.type as string,
           item.enchantments !== null &&
             item.enchantments.length > 0 &&
@@ -54,7 +53,7 @@ function handleEnchantedImgError(event: Event, itemType: string) {
       </div>
 
       <div v-if="item.enchantments.length > 0" class="flex flex-col gap-0.5">
-        <span v-for="e in item.enchantments">
+        <span v-for="e in item.enchantments" :key="`${e.id}-${e.level}`">
           {{
             t('global.enchantment.format', {
               id: t(`global.enchantment.${e.id}`),

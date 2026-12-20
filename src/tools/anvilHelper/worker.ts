@@ -115,12 +115,12 @@ export function newItem(
     ? {
         type,
         enchantments: enchantments.length > 0 ? enchantments : [newEnchantment()],
-        repairCost: repairCost,
+        repairCost,
       }
     : {
         type,
         enchantments,
-        repairCost: repairCost,
+        repairCost,
       }
 }
 function normalizeItem(item: Item): Item {
@@ -148,8 +148,8 @@ export function combineTwoItems(
   addition: Item,
   settings: Settings,
 ): AnvilResult | null {
-  let inputIsBook = isBook(input)
-  let additionIsBook = isBook(addition)
+  const inputIsBook = isBook(input)
+  const additionIsBook = isBook(addition)
 
   // 1 validate input items' type =>
   // return null if A is a book but B is not a book
@@ -212,7 +212,7 @@ export function combineTwoItems(
     enchantments.set(e2.id, level)
 
     // 7 calculate enchant level cost
-    let fee = additionIsBook ? Math.max(Math.floor(info.anvilCost / 2), 1) : info.anvilCost
+    const fee = additionIsBook ? Math.max(Math.floor(info.anvilCost / 2), 1) : info.anvilCost
     price += settings.edition === 'java' ? fee * level : fee * (level - currentLevel)
 
     // 8 if all enchantments fail to be applied, fail this combine
@@ -356,7 +356,7 @@ function processMerge(
     right: right.tree,
     item,
     cost: result.cost,
-    costXp: costXp,
+    costXp,
   }
 
   insertEntry(
@@ -614,7 +614,7 @@ function findBestMergePlan(inputItems: Item[], settings: Settings): MergePlan | 
   }
   stats.elapsedMs = performance.now() - start
 
-  return { ...best, steps: flattenMergeTree(best.tree, inputItems.length), stats: stats }
+  return { ...best, steps: flattenMergeTree(best.tree, inputItems.length), stats }
 }
 
 export async function bestMergePlan(
