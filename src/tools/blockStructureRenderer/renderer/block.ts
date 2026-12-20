@@ -75,6 +75,7 @@ export class ChunkBlockRenderer implements Renderer {
   private readonly entitySolidMaterial: THREE.Material
   private readonly entityCutoutMaterial: THREE.Material
   private readonly entityCutoutCullMaterial: THREE.Material
+  private readonly entityTranslucentMaterial: THREE.Material
 
   constructor(
     private readonly worker: Worker,
@@ -119,6 +120,14 @@ export class ChunkBlockRenderer implements Renderer {
       colorNode: ENTITY_COLOR_NODE({ atlas: textureMgr.atlas }),
       fog: false,
       alphaTest: 0.1,
+    })
+    this.entityTranslucentMaterial = new THREE.MeshBasicNodeMaterial({
+      positionNode: ENTITY_POSITION_NODE({ lightmap }),
+      colorNode: ENTITY_COLOR_NODE({ atlas: textureMgr.atlas }),
+      side: THREE.DoubleSide,
+      fog: false,
+      depthWrite: false,
+      transparent: true,
     })
   }
 
@@ -165,6 +174,7 @@ export class ChunkBlockRenderer implements Renderer {
     _checkPush('entity_solid', this.entitySolidMaterial)
     _checkPush('entity_cutout', this.entityCutoutMaterial)
     _checkPush('entity_cutout_cull', this.entityCutoutCullMaterial)
+    _checkPush('entity_translucent', this.entityTranslucentMaterial)
 
     this.chunks.set(key, meshes)
     this.pendingSet.delete(key)

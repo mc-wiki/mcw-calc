@@ -146,7 +146,8 @@ export function stateToKey(state: BlockState, waterlogged = false) {
 }
 
 // Hardcoded Model ---------------------------------------------------------------------------------
-export type EntityRenderType = 'entity_solid' | 'entity_cutout' | 'entity_cutout_cull'
+export type EntityRenderType =
+  'entity_solid' | 'entity_cutout' | 'entity_cutout_cull' | 'entity_translucent'
 
 export interface HardcodedModelDefinition {
   mode?: 'no_model' | 'model'

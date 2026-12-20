@@ -215,13 +215,14 @@ function bakeCube(cube: CubeDefinition, materialSize: [number, number]) {
     [u0, v0, u1, v1]: [number, number, number, number],
     dir: DirectionName,
   ) => {
-    const normal = DIRECTION_VEC[cube.mirror ? DIRECTION_REVERSE[dir] : dir]
+    const shouldFlip = cube.mirror && (dir === 'west' || dir === 'east')
+    const normal = DIRECTION_VEC[shouldFlip ? DIRECTION_REVERSE[dir] : dir]
     const i0 = [...vertices[0], u1 / xTexSize, v0 / yTexSize] as Vertex
     const i1 = [...vertices[1], u0 / xTexSize, v0 / yTexSize] as Vertex
     const i2 = [...vertices[2], u0 / xTexSize, v1 / yTexSize] as Vertex
     const i3 = [...vertices[3], u1 / xTexSize, v1 / yTexSize] as Vertex
-    if (cube.mirror) faces.push([i0, i1, i2, i3, normal])
-    else faces.push([i3, i2, i1, i0, normal])
+    if (cube.mirror) faces.push([i3, i2, i1, i0, normal])
+    else faces.push([i0, i1, i2, i3, normal])
   }
 
   if (dirs.includes('down')) _computeFace([l1, l0, t0, t1], [u1, v0, u2, v1], 'down')
@@ -255,7 +256,7 @@ function compilePart(
   state: BlockState,
   variables: Record<string, any>,
 ) {
-  if (part.pose.some((p) => p.shouldSkip && Boolean(variables[p.shouldSkip]))) return
+  if (part.pose.some((p) => p.shouldSkip && variables[p.shouldSkip] === 1)) return
   poseStack.pushPose()
   part.pose.forEach((p) => compilePose(poseStack, p, state, variables))
   if (part.faces)
@@ -333,6 +334,6 @@ function compileFaces(
     const uv2 = [lightCoords, lightCoords, lightCoords, lightCoords].flatMap(unpackToShader)
     const color = [colorTint, colorTint, colorTint, colorTint].flatMap((c) => [c.r, c.g, c.b, 1])
     const normal = [normalVec, normalVec, normalVec, normalVec].flatMap((v) => [v.x, v.y, v.z])
-    geometry.pushFace({ position, uv, uv2, color, normal }, [0, 2, 1, 3, 2, 0])
+    geometry.pushFace({ position, uv, uv2, color, normal }, [0, 1, 2, 2, 3, 0])
   })
 }

@@ -165,6 +165,7 @@ export async function compileStructure(payload: StructurePayload) {
     entity_solid: new FastMergeGeometry(ENTITY_ATTRIBUTES_MAP),
     entity_cutout: new FastMergeGeometry(ENTITY_ATTRIBUTES_MAP),
     entity_cutout_cull: new FastMergeGeometry(ENTITY_ATTRIBUTES_MAP),
+    entity_translucent: new FastMergeGeometry(ENTITY_ATTRIBUTES_MAP),
   }
 
   for (let y = 1; y < structure.length - 2; y++) {
@@ -268,7 +269,7 @@ export async function compileStructure(payload: StructurePayload) {
                 const otherState = structure[dy][dz][dx]
                 if (hardcodedSkipRendering(thisState, otherState, dir)) return
 
-                const otherOcclusion = occlusions[dy][dz][dx]
+                const otherOcclusion = occlusions[dy][dz][dx] || {}
                 const thisFace = thisOcclusion[dir]
                 const otherFace = otherOcclusion[DIRECTION_REVERSE[dir]] ?? []
                 const occlusion =

@@ -445,7 +445,7 @@ export class SkyLightEngine extends LightEngine {
     for (let y = this.structure.length - 1; y > 0; y--) {
       const state = this.getState(packPos(x, y, z))
       if ((await this.getLightDampening(state)) > 0) return y + 1
-      const occlusion = occlusionGetter(x, y, z)
+      const occlusion = occlusionGetter(x, y, z) || {}
       if (isOcclusion([[0, 0, 1, 1]], [...(occlusion.up ?? []), ...(occlusion.down ?? [])]))
         return y + 1
     }
