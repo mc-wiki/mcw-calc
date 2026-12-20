@@ -15,7 +15,7 @@ import { lerp } from 'three/src/math/MathUtils.js'
 import * as THREE from 'three/webgpu'
 import { BlockModelLighter, unpackToShader } from './ao.ts'
 import { conditionMatch } from './block.ts'
-import { DIRECTION_REVERSE, DIRECTION_VEC } from './math.ts'
+import { DIRECTION_REVERSE, DIRECTION_VEC, moveTowards, Y_DIRECTION_PERMUTATION } from './math.ts'
 import { queryBlock, queryTexture } from './worker.ts'
 
 // entity.vsh
@@ -104,9 +104,20 @@ export async function renderHardcodedModel(
   // bake
   const bakedPart = bakePart({ pose: {}, ...root }, state, root.texSize)
 
+  // special op
+  let lightCoords = await lighter.getLightCoords(state, x, y, z)
+  if (hardcodedModel.ops?.includes('combine-chest')) {
+    const type = state.properties.type || 'single'
+    if (type !== 'single') {
+      const facing = (state.properties.facing || 'south') as DirectionName
+      const anotherAt = Y_DIRECTION_PERMUTATION[facing][type === 'left' ? 1 : 3]
+      const anotherPart = moveTowards(x, y, z, anotherAt)
+      lightCoords = Math.max(lightCoords, await lighter.getLightCoords(state, ...anotherPart))
+    }
+  }
+
   // compile
   const geometry = layers[hardcodedModel.layer || 'entity_solid']
-  const lightCoords = await lighter.getLightCoords(state, x, y, z)
   const tint = new THREE.Color(1, 1, 1)
   const poseStack = new PoseStack()
   poseStack.translate(x, y, z)
