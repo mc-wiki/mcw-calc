@@ -189,7 +189,7 @@ export async function compileStructure(payload: StructurePayload) {
         }
 
         const collection = keys.get(transformed[y][z][x])!
-        const thisOcclusion = occlusions[y][z][x]
+        const thisOcclusion = occlusions[y][z][x] || {}
         const positionalRandom = new PositionalRandom(finalX, finalY, finalZ)
         const models = collection.map((m) =>
           'totalWeight' in m ? _selectGroup(positionalRandom, m) : m,

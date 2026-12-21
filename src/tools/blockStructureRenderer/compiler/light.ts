@@ -140,6 +140,11 @@ const initializePromise = new Promise<void>((resolve) => (initializeResolved = r
 let BLOCK_ENGINE: BlockLightEngine | null = null
 let SKY_ENGINE: SkyLightEngine | null = null
 let lastVersionPromise = Promise.resolve()
+let enabled = true
+
+export function setLightEnabled(t: boolean) {
+  enabled = t
+}
 
 export function doLight(payload: LightPayload) {
   let resolveVersion = () => {}
@@ -151,6 +156,7 @@ export function doLight(payload: LightPayload) {
 export async function getLight(x: number, y: number, z: number): Promise<[number, number]> {
   await initializePromise
   await lastVersionPromise
+  if (!enabled) return [15, 15]
   const node = packPos(x + 1, y + 1, z + 1)
   const block = BLOCK_ENGINE?.getStoredLevel(node) ?? 0
   const sky = SKY_ENGINE?.getStoredLevel(node) ?? 0

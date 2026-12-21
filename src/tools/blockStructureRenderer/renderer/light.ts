@@ -3,7 +3,7 @@ import type { BlockStructure } from '../store/structure.ts'
 import type { BlockState } from '../store/types.ts'
 import type { Range, Updater } from './types.ts'
 import * as THREE from 'three/webgpu'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { AIR_STATE } from '../store/structure.ts'
 
 export class LightUpdater implements Updater {
@@ -18,6 +18,7 @@ export class LightUpdater implements Updater {
 
   constructor(
     private readonly updateLight: ReturnType<typeof ref<boolean>>,
+    private readonly disableLighting: ReturnType<typeof ref<boolean>>,
     private readonly worker: Worker,
     private readonly structure: BlockStructure,
   ) {
@@ -38,28 +39,34 @@ export class LightUpdater implements Updater {
       this.lightStructure.push(pushPlane)
     })
     this.lightStructure.push(emptyPlane)
+
+    watch([disableLighting], ([val]) =>
+      this.worker.postMessage({ type: 'light-toggle', enabled: !val }),
+    )
   }
 
   _onLightUpdate(payload: WorkerLightResponse) {
     if (this.version !== payload.version) return
-    this.blockLight = payload.block
-    this.skyLight = payload.sky
+    if (payload.block) this.blockLight = payload.block
+    if (payload.sky) this.skyLight = payload.sky
     this.computing.value = false
     this.resolveLight()
   }
 
   async getBlockLight(x: number, y: number, z: number) {
     await this.resolving
+    if (this.disableLighting.value) return 15
     return this.blockLight[y - 1]?.[z - 1]?.[x - 1] ?? 0
   }
 
   async getSkyLight(x: number, y: number, z: number) {
     await this.resolving
+    if (this.disableLighting.value) return 15
     return this.skyLight[y - 1]?.[z - 1]?.[x - 1] ?? 0
   }
 
   onDisplayRangeChanged(_: THREE.Scene, display: Range, update: Range[], remove: Range[]): void {
-    if (!this.updateLight.value) return
+    if (!this.updateLight.value || this.disableLighting.value) return
 
     const layer = Array.from({ length: this.structure.x - 2 })
       .map((_, i) => Array.from({ length: this.structure.z - 2 }, (_, j) => [i + 1, j + 1]))

@@ -6,6 +6,7 @@
   "blockStructureRenderer.scene.animatedTexture": "Render animated textures",
   "blockStructureRenderer.scene.renderInvisibleBlocks": "Render invisible blocks",
   "blockStructureRenderer.scene.renderMarks": "Render marks",
+  "blockStructureRenderer.scene.disableLighting": "Disable lighting",
   "blockStructureRenderer.scene.enableOIT": "Enable OIT",
   "blockStructureRenderer.scene.backgroundColor": "Background color",
   "blockStructureRenderer.scene.backgroundAlpha": "Opacity",

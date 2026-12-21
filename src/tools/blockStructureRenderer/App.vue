@@ -64,6 +64,7 @@ const ticks = ref(0)
 // Ranges ------------------------------------------------------------------------------------------
 const structure = new BlockStructure(props.structure, props.blocks)
 const updateLight = ref(true)
+const disableLighting = ref(false)
 const nowRange = ref([0, structure.y - 1])
 const nowLightRange = ref([0, structure.y - 1])
 const displayMarks = ref(props.displayMarksDefault)
@@ -75,7 +76,7 @@ const store = new Store(worker)
 const animating = ref(props.animatedTextureDefault)
 const textureMgr = new TextureManager(animating, store, worker)
 
-const lightUpdater = new LightUpdater(updateLight, worker, structure)
+const lightUpdater = new LightUpdater(updateLight, disableLighting, worker, structure)
 const lightComputing = computed(() => lightUpdater.computing.value)
 const lightmapInfo = ref<CLightmapInfo>({ brightness: 50 })
 const lightmapUpdater = new LightmapUpdater(OVERWORLD_PRESET, lightmapInfo)
@@ -225,7 +226,7 @@ function doApplyRangeChange() {
   const nowRangeObj = new Range(nowRangeVal[0], nowRangeVal[1])
 
   if (isSameRange(prevRangeObj, nowRangeObj)) return
-  if (updateLight.value) {
+  if (updateLight.value && !disableLighting.value) {
     nowLightRange.value = nowRangeVal
     recompile(nowRangeObj, [nowRangeObj], [prevRangeObj])
   } else {
@@ -243,12 +244,23 @@ watch([bgColor, bgAlpha], async ([color, alpha]) =>
   (await getRenderer()).setClearColor(color, alpha / 255),
 )
 
-watch([updateLight], (val) => {
-  if (!val) return
+watch([updateLight], ([shouldUpdate]) => {
+  if (!shouldUpdate) return
   const lightRange = new Range(nowLightRange.value[0], nowLightRange.value[1])
   const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
   const { update, remove } = computeRangeDiff(lightRange, nowRangeObj)
   lightUpdater.onDisplayRangeChanged(scene, nowRangeObj, update, remove)
+  chunkRenderer.onDisplayRangeChanged(scene, nowRangeObj, [nowRangeObj], [])
+})
+
+watch([disableLighting], ([disable]) => {
+  const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
+  if (!disable) {
+    const lightRange = new Range(nowLightRange.value[0], nowLightRange.value[1])
+    const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
+    const { update, remove } = computeRangeDiff(lightRange, nowRangeObj)
+    lightUpdater.onDisplayRangeChanged(scene, nowRangeObj, update, remove)
+  }
   chunkRenderer.onDisplayRangeChanged(scene, nowRangeObj, [nowRangeObj], [])
 })
 
@@ -333,6 +345,9 @@ watch([debugChunkRange], ([val]) => {
         <!--          {{ t('blockStructureRenderer.scene.enableOIT') }}-->
         <!--        </CdxCheckbox>-->
         <CdxField>
+          <CdxCheckbox v-model="disableLighting">
+            {{ t('blockStructureRenderer.scene.disableLighting') }}
+          </CdxCheckbox>
           <input id="colorPicker" v-model="bgColor" type="color" />
           <template #label>{{ t('blockStructureRenderer.scene.backgroundColor') }}</template>
         </CdxField>

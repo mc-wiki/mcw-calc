@@ -6,6 +6,7 @@
   "blockStructureRenderer.scene.animatedTexture": "渲染动态纹理",
   "blockStructureRenderer.scene.renderInvisibleBlocks": "显示隐形方块",
   "blockStructureRenderer.scene.renderMarks": "显示标记",
+  "blockStructureRenderer.scene.disableLighting": "禁用光照",
   "blockStructureRenderer.scene.enableOIT": "启用OIT",
   "blockStructureRenderer.scene.backgroundColor": "背景颜色",
   "blockStructureRenderer.scene.backgroundAlpha": "背景不透明度",

@@ -6,7 +6,7 @@ import type {
   TranslucentLevel,
   WorkerQueryResponse,
 } from './types.ts'
-import { doLight } from './light.ts'
+import { doLight, setLightEnabled } from './light.ts'
 import { compileStructure } from './structure.ts'
 
 declare const self: DedicatedWorkerGlobalScope
@@ -21,6 +21,8 @@ self.addEventListener('message', (event: MessageEvent<CompilePayload | WorkerQue
     compileStructure(event.data).catch(console.error)
   } else if (event.data.type === 'light') {
     doLight(event.data)
+  } else if (event.data.type === 'light-toggle') {
+    setLightEnabled(event.data.enabled)
   } else if (['block', 'model', 'texture'].includes(event.data.type)) {
     QUERY_PROMISE.get(event.data.id)?.(event.data.data)
     QUERY_PROMISE.delete(event.data.id)

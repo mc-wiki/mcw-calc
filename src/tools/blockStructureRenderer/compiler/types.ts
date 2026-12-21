@@ -14,6 +14,11 @@ export interface LightPayload {
   updates?: LightPos[]
 }
 
+export interface LightTogglePayload {
+  type: 'light-toggle'
+  enabled: boolean
+}
+
 export interface StructurePayload {
   type: 'chunk'
   origin: THREE.Vector3
@@ -23,7 +28,7 @@ export interface StructurePayload {
   tints: ([number, number, number, number][] | null)[][][] // yzx, padding = 1
 }
 
-export type CompilePayload = LightPayload | StructurePayload
+export type CompilePayload = LightPayload | LightTogglePayload | StructurePayload
 
 export class TransferableGeometry {
   readonly buffers: ArrayBufferLike[] = []
