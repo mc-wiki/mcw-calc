@@ -71,7 +71,7 @@ function isFaceOccludedByNeighbor(
   direction: DirectionName,
 ) {
   const [dx, dy, dz] = moveTowards(x, y, z, direction)
-  const otherBlock = occlusions[dy][dz][dx]
+  const otherBlock = occlusions[dy][dz][dx] || {}
   return (
     otherBlock.can_occlude &&
     isOcclusion([[0, 0, 1, height]], otherBlock[DIRECTION_REVERSE[direction]] ?? [])

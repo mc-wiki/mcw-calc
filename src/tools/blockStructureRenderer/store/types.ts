@@ -149,16 +149,20 @@ export function stateToKey(state: BlockState, waterlogged = false) {
 export type EntityRenderType =
   'entity_solid' | 'entity_cutout' | 'entity_cutout_cull' | 'entity_translucent'
 
+export type MayMultiple<A> = A | A[]
+
 export interface HardcodedModelDefinition {
   mode?: 'no_model' | 'model'
   ops?: string[] // combine-chest
   vars?: Record<string, number | NumberProvider | boolean>
   layer?: EntityRenderType
-  model?: Omit<PartDefinition, 'pose' | 'name'> & {
-    pose?: PartPose | [number, number, number] | { seq: PartPose[] }
-    texSize: [number, number]
-    texIndex?: NumberProvider
-  }
+  model?: MayMultiple<
+    Omit<PartDefinition, 'pose' | 'name'> & {
+      pose?: PartPose | [number, number, number] | { seq: PartPose[] }
+      texSize: [number, number]
+      texIndex?: NumberProvider
+    }
+  >
 }
 
 export interface PartSelection {

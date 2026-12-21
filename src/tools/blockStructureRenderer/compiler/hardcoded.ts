@@ -93,35 +93,39 @@ export async function renderHardcodedModel(
     variables[k] = typeof v === 'object' ? computeNumberProvider(v, state, variables) : v
   })
 
-  const tIndex = root.texIndex && computeNumberProvider(root.texIndex, state, variables)
-  const special = texture[1].special[tIndex || 0]
-  if (special === undefined)
-    return console.warn(`Hardcoded model ${state} has an invalid texture index`)
+  await Promise.all(
+    (Array.isArray(root) ? root : [root]).map(async (root) => {
+      const tIndex = root.texIndex && computeNumberProvider(root.texIndex, state, variables)
+      const special = texture[1]?.special[tIndex ?? 0]
+      if (special === undefined)
+        return console.warn(`Hardcoded model ${state} has an invalid texture index`)
 
-  const textureRange = (await queryTexture([special]))[special]?.[0]
-  if (!textureRange) return console.warn(`Hardcoded model ${state} has an invalid texture`)
+      const textureRange = (await queryTexture([special]))[special]?.[0]
+      if (!textureRange) return console.warn(`Hardcoded model ${state} has an invalid texture`)
 
-  // bake
-  const bakedPart = bakePart({ pose: {}, ...root }, state, root.texSize)
+      // bake
+      const bakedPart = bakePart({ pose: {}, ...root }, state, root.texSize)
 
-  // special op
-  let lightCoords = await lighter.getLightCoords(state, x, y, z)
-  if (hardcodedModel.ops?.includes('combine-chest')) {
-    const type = state.properties.type || 'single'
-    if (type !== 'single') {
-      const facing = (state.properties.facing || 'south') as DirectionName
-      const anotherAt = Y_DIRECTION_PERMUTATION[facing][type === 'left' ? 1 : 3]
-      const anotherPart = moveTowards(x, y, z, anotherAt)
-      lightCoords = Math.max(lightCoords, await lighter.getLightCoords(state, ...anotherPart))
-    }
-  }
+      // special op
+      let lightCoords = await lighter.getLightCoords(state, x, y, z)
+      if (hardcodedModel.ops?.includes('combine-chest')) {
+        const type = state.properties.type || 'single'
+        if (type !== 'single') {
+          const facing = (state.properties.facing || 'south') as DirectionName
+          const anotherAt = Y_DIRECTION_PERMUTATION[facing][type === 'left' ? 1 : 3]
+          const anotherPart = moveTowards(x, y, z, anotherAt)
+          lightCoords = Math.max(lightCoords, await lighter.getLightCoords(state, ...anotherPart))
+        }
+      }
 
-  // compile
-  const geometry = layers[hardcodedModel.layer || 'entity_solid']
-  const tint = new THREE.Color(1, 1, 1)
-  const poseStack = new PoseStack()
-  poseStack.translate(x, y, z)
-  compilePart(bakedPart, poseStack, geometry, textureRange, lightCoords, tint, state, variables)
+      // compile
+      const geometry = layers[hardcodedModel.layer || 'entity_solid']
+      const tint = new THREE.Color(1, 1, 1)
+      const poseStack = new PoseStack()
+      poseStack.translate(x, y, z)
+      compilePart(bakedPart, poseStack, geometry, textureRange, lightCoords, tint, state, variables)
+    }),
+  )
 }
 
 // Bake Steps --------------------------------------------------------------------------------------
