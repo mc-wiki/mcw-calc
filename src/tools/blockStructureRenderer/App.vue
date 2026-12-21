@@ -66,13 +66,13 @@ const structure = new BlockStructure(props.structure, props.blocks)
 const updateLight = ref(true)
 const nowRange = ref([0, structure.y - 1])
 const nowLightRange = ref([0, structure.y - 1])
-const displayMarks = ref(true)
-const invisibleBlocks = ref(false)
+const displayMarks = ref(props.displayMarksDefault)
+const invisibleBlocks = ref(props.showInvisibleBlocksDefault)
 
 // Worker & Render System Setup --------------------------------------------------------------------
 const worker = new Worker(new URL('./compiler/worker', import.meta.url), { type: 'module' })
 const store = new Store(worker)
-const animating = ref(true)
+const animating = ref(props.animatedTextureDefault)
 const textureMgr = new TextureManager(animating, store, worker)
 
 const lightUpdater = new LightUpdater(updateLight, worker, structure)
@@ -150,6 +150,7 @@ onMounted(async () => {
       renderer.domElement,
     )
     controllerRef.value = controller
+    if (props.orthographicDefault) controller.isOrthographic.value = true
 
     updateDisplay(renderer, controller)
     new ResizeObserver(() => updateDisplay(renderer, controller)).observe(renderTarget.value)
@@ -311,7 +312,9 @@ watch([debugChunkRange], ([val]) => {
         {{ t('blockStructureRenderer.status.light') }}
       </span>
       <span v-else>
-        {{ t('blockStructureRenderer.status.compile', { chunks: chunkRenderer.pendingSize.value }) }}
+        {{
+          t('blockStructureRenderer.status.compile', { chunks: chunkRenderer.pendingSize.value })
+        }}
       </span>
     </div>
     <div class="absolute bottom-0 right-0 p-2 flex gap-1.25">
@@ -492,7 +495,7 @@ watch([debugChunkRange], ([val]) => {
         <div class="flex flex-col flex-wrap gap-2">
           <CdxButton @click="saveRenderedImage">
             <CdxIcon :icon="cdxIconCut" />
-            {{ t('blockStructureRenderer.export.mage') }}
+            {{ t('blockStructureRenderer.export.image') }}
           </CdxButton>
           <CdxButton @click="saveFile(structure.saveAsStructureFile())">
             {{ t('blockStructureRenderer.export.structure') }}

@@ -14,14 +14,8 @@ const i18n = createMcwI18n([import.meta.glob('./locale/*.json', { eager: true })
   const parsed = z
     .object({
       // Required parameters
-      blocks: sz
-        .array(sz.string(), ';')
-        .default([
-          'A=stone',
-          'B=magma_block',
-          'C=lectern[facing=east,has_book=false,powered=false]',
-        ]),
-      structure: sz.string().default('AAA,BBB;CCC,BBB'),
+      blocks: sz.array(sz.string(), ';'),
+      structure: sz.string(),
       // Additional render object
       marks: sz.array(sz.string(), ';').default([]),
       // Default options
