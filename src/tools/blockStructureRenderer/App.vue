@@ -165,9 +165,9 @@ onMounted(async () => {
 
 // UI & Operations ---------------------------------------------------------------------------------
 const displayModeStr = [
-  t('blockStructureRenderer.displayModes.all'),
-  t('blockStructureRenderer.displayModes.yRange'),
-  t('blockStructureRenderer.displayModes.selectedY'),
+  t('blockStructureRenderer.range.displayModes.all'),
+  t('blockStructureRenderer.range.displayModes.yRange'),
+  t('blockStructureRenderer.range.displayModes.selectedY'),
 ]
 const displayModes = displayModeStr.map((str) => ({ value: str }))
 const displayMode = ref(displayModeStr[0])
@@ -308,29 +308,29 @@ watch([debugChunkRange], ([val]) => {
       style="background: var(--background-color-base)"
     >
       <span v-if="lightComputing">
-        {{ t('blockStructureRenderer.lightComputing') }}
+        {{ t('blockStructureRenderer.status.light') }}
       </span>
       <span v-else>
-        {{ t('blockStructureRenderer.compiling', { chunks: chunkRenderer.pendingSize.value }) }}
+        {{ t('blockStructureRenderer.status.compile', { chunks: chunkRenderer.pendingSize.value }) }}
       </span>
     </div>
     <div class="absolute bottom-0 right-0 p-2 flex gap-1.25">
       <BsrPopup :name="t('blockStructureRenderer.optionsScene')" :icon="cdxIconImage">
         <CdxCheckbox v-model="animating">
-          {{ t('blockStructureRenderer.animatedTexture') }}
+          {{ t('blockStructureRenderer.scene.animatedTexture') }}
         </CdxCheckbox>
         <CdxCheckbox v-model="invisibleBlocks">
-          {{ t('blockStructureRenderer.renderInvisibleBlocks') }}
+          {{ t('blockStructureRenderer.scene.renderInvisibleBlocks') }}
         </CdxCheckbox>
         <CdxCheckbox v-if="props.marks.length > 0" v-model="displayMarks">
-          {{ t('blockStructureRenderer.renderMarks') }}
+          {{ t('blockStructureRenderer.scene.renderMarks') }}
         </CdxCheckbox>
         <!--        <CdxCheckbox v-model="postPipelineRef.enableOIT">-->
-        <!--          {{ t('blockStructureRenderer.enableOIT') }}-->
+        <!--          {{ t('blockStructureRenderer.scene.enableOIT') }}-->
         <!--        </CdxCheckbox>-->
         <CdxField>
           <input id="colorPicker" v-model="bgColor" type="color" />
-          <template #label>{{ t('blockStructureRenderer.backgroundColor') }}</template>
+          <template #label>{{ t('blockStructureRenderer.scene.backgroundColor') }}</template>
         </CdxField>
         <CdxField>
           <CdxTextInput
@@ -341,7 +341,7 @@ watch([debugChunkRange], ([val]) => {
             :max="255"
             step="1"
           />
-          <template #label>{{ t('blockStructureRenderer.backgroundAlpha') }}</template>
+          <template #label>{{ t('blockStructureRenderer.scene.backgroundAlpha') }}</template>
         </CdxField>
         <CdxField>
           <CdxTextInput
@@ -352,7 +352,7 @@ watch([debugChunkRange], ([val]) => {
             :max="100"
             step="1"
           />
-          <template #label>{{ t('blockStructureRenderer.lighting.brightness') }}</template>
+          <template #label>{{ t('blockStructureRenderer.scene.brightness') }}</template>
         </CdxField>
       </BsrPopup>
       <BsrPopup :name="t('blockStructureRenderer.optionsRange')" :icon="cdxIconThreeDimensional">
@@ -363,10 +363,10 @@ watch([debugChunkRange], ([val]) => {
             :menu-items="displayModes"
             class="w-fit"
           />
-          <template #label>{{ t('blockStructureRenderer.displayMode') }}</template>
+          <template #label>{{ t('blockStructureRenderer.range.displayMode') }}</template>
         </CdxField>
         <CdxField v-if="displayMode !== displayModeStr[0]">
-          <template #label>{{ t('blockStructureRenderer.renderRange') }}</template>
+          <template #label>{{ t('blockStructureRenderer.range.renderRange') }}</template>
           <div class="flex flex-row flex-wrap items-center gap-2 w-max">
             <CdxTextInput
               v-if="displayMode === displayModeStr[1]"
@@ -400,27 +400,27 @@ watch([debugChunkRange], ([val]) => {
         </CdxField>
         <div class="flex flex-row gap-2 items-center py-2">
           <CdxCheckbox v-model="immediateApplyRangeChange" class="flex-1">
-            {{ t('blockStructureRenderer.displayMode.immediate') }}
+            {{ t('blockStructureRenderer.range.immediate') }}
           </CdxCheckbox>
           <CdxButton v-if="!immediateApplyRangeChange" @click="doApplyRangeChange">
-            {{ t('blockStructureRenderer.displayMode.apply') }}
+            {{ t('blockStructureRenderer.range.apply') }}
           </CdxButton>
         </div>
         <CdxCheckbox v-model="updateLight">
-          {{ t('blockStructureRenderer.displayMode.updateLight') }}
+          {{ t('blockStructureRenderer.range.updateLight') }}
         </CdxCheckbox>
       </BsrPopup>
       <BsrPopup :name="t('blockStructureRenderer.optionsCamera')" :icon="cdxIconCamera">
         <CdxCheckbox v-model.lazy="controllerRef.isOrthographic">
-          {{ t('blockStructureRenderer.orthographic') }}
+          {{ t('blockStructureRenderer.camera.orthographic') }}
         </CdxCheckbox>
         <div class="flex flex-col flex-wrap gap-2 w-max">
           <CdxCheckbox v-model.lazy="controllerRef.manualMode">
-            {{ t('blockStructureRenderer.cameraSetting.manual') }}
+            {{ t('blockStructureRenderer.camera.manual') }}
           </CdxCheckbox>
           <div v-if="controllerRef.manualMode" class="flex flex-col gap-2">
             <div class="flex flex-row items-center gap-2">
-              <span>{{ t('blockStructureRenderer.cameraSetting.position') }} (</span>
+              <span>{{ t('blockStructureRenderer.camera.position') }} (</span>
               <CdxTextInput
                 v-model.lazy="controllerRef.cameraX"
                 input-type="number"
@@ -444,7 +444,7 @@ watch([debugChunkRange], ([val]) => {
               <span>)</span>
             </div>
             <div class="flex flex-row items-center gap-2">
-              <span>{{ t('blockStructureRenderer.cameraSetting.direction') }} (</span>
+              <span>{{ t('blockStructureRenderer.camera.direction') }} (</span>
               <CdxTextInput
                 v-model.lazy="controllerRef.pitch"
                 input-type="number"
@@ -471,7 +471,7 @@ watch([debugChunkRange], ([val]) => {
             :max="100"
             step="0.1"
           />
-          <template #label>{{ t('blockStructureRenderer.cameraZoom') }}</template>
+          <template #label>{{ t('blockStructureRenderer.camera.zoom') }}</template>
         </CdxField>
         <CdxField v-else style="margin-bottom: 0.5em">
           <CdxTextInput
@@ -482,23 +482,23 @@ watch([debugChunkRange], ([val]) => {
             :max="110"
             step="1"
           />
-          <template #label>{{ t('blockStructureRenderer.cameraFOV') }}</template>
+          <template #label>{{ t('blockStructureRenderer.camera.fov') }}</template>
         </CdxField>
         <CdxButton @click="controllerRef.reset">
-          {{ t('blockStructureRenderer.resetCamera') }}
+          {{ t('blockStructureRenderer.camera.reset') }}
         </CdxButton>
       </BsrPopup>
       <BsrPopup :name="t('blockStructureRenderer.optionsExport')" :icon="cdxIconShare">
         <div class="flex flex-col flex-wrap gap-2">
           <CdxButton @click="saveRenderedImage">
             <CdxIcon :icon="cdxIconCut" />
-            {{ t('blockStructureRenderer.saveImage') }}
+            {{ t('blockStructureRenderer.export.mage') }}
           </CdxButton>
           <CdxButton @click="saveFile(structure.saveAsStructureFile())">
-            {{ t('blockStructureRenderer.saveStructureFile') }}
+            {{ t('blockStructureRenderer.export.structure') }}
           </CdxButton>
           <CdxButton @click="saveFile(structure.saveAsLitematic())">
-            {{ t('blockStructureRenderer.saveLitematic') }}
+            {{ t('blockStructureRenderer.export.litematic') }}
           </CdxButton>
         </div>
       </BsrPopup>
