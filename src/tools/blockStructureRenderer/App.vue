@@ -130,6 +130,7 @@ function doTickLoop() {
   textureMgr.onTickLoop()
   updaterArray.forEach((r) => r.onTickLoop?.(tickNow))
   rendererArray.forEach((r) => r.onTickLoop?.(tickNow))
+  chunkRenderer.sortTriangles(controllerRef.value!.camera)
 }
 
 function recompile(display: Range, update: Range[], remove: Range[] = []) {
@@ -520,6 +521,9 @@ watch([debugChunkRange], ([val]) => {
             @click="exportFramebufferToFile(renderer!, scene, controllerRef.camera, 'fb.png')"
           >
             Export framebuffer
+          </CdxButton>
+          <CdxButton @click="console.warn(`avg sort time: ${chunkRenderer.sortTime.value}ms`)">
+            Display Sort Time
           </CdxButton>
         </div>
       </BsrPopup>

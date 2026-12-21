@@ -2,6 +2,7 @@ import type { TranslucentLevel, WorkerResponse } from '../compiler/types.ts'
 import type { BlockStructure } from '../store/structure.ts'
 import type { BlockState, EntityRenderType } from '../store/types.ts'
 import type { Range, Renderer } from './types.ts'
+import { lerp } from 'three/src/math/MathUtils.js'
 import {
   attribute,
   Fn,
@@ -67,6 +68,7 @@ export class ChunkBlockRenderer implements Renderer {
 
   public readonly pendingSize = ref(0)
   public readonly debugChunkRange = ref(false)
+  public readonly sortTime = ref(0)
 
   private pendingScene: THREE.Scene | null = null
   private readonly solidMaterial: THREE.Material
@@ -179,6 +181,69 @@ export class ChunkBlockRenderer implements Renderer {
     this.chunks.set(key, meshes)
     this.pendingSet.delete(key)
     this.pendingSize.value = this.pendingSet.size
+  }
+
+  sortTriangles(camera: THREE.Camera) {
+    const timeStart = performance.now()
+    ;[...this.chunks.values()]
+      .flat()
+      .filter((m) => (m.material as any)?.transparent)
+      .forEach((m) => this._sortTrianglesBackToFront(m, camera))
+    const timeEnd = performance.now()
+    this.sortTime.value = lerp(timeEnd - timeStart, this.sortTime.value, 0.75)
+  }
+
+  _sortTrianglesBackToFront(mesh: THREE.Mesh, camera: THREE.Camera) {
+    const geometry = mesh.geometry
+    const posAttr = geometry.attributes.position
+    const indexAttr = geometry.getIndex()!
+
+    const _camLocal = new THREE.Vector3()
+    const _vA = new THREE.Vector3()
+    const _vB = new THREE.Vector3()
+    const _vC = new THREE.Vector3()
+    const _centroid = new THREE.Vector3()
+
+    // Transform camera position into the mesh's local space
+    _camLocal.copy(camera.position)
+    mesh.worldToLocal(_camLocal)
+
+    const array = indexAttr.array
+    const triCount = array.length / 3
+    const triangles = Array.from<any>({ length: triCount })
+
+    for (let i = 0; i < triCount; i++) {
+      const i0 = array[i * 3]
+      const i1 = array[i * 3 + 1]
+      const i2 = array[i * 3 + 2]
+
+      _vA.fromBufferAttribute(posAttr, i0)
+      _vB.fromBufferAttribute(posAttr, i1)
+      _vC.fromBufferAttribute(posAttr, i2)
+
+      // Squared distance from triangle centroid to camera
+      _centroid
+        .copy(_vA)
+        .add(_vB)
+        .add(_vC)
+        .multiplyScalar(1 / 3)
+      const distSq = _centroid.distanceToSquared(_camLocal)
+
+      triangles[i] = { i0, i1, i2, distSq }
+    }
+
+    // Sort descending (farthest first)
+    triangles.sort((a, b) => b.distSq - a.distSq)
+
+    // Write sorted indices back to the buffer
+    for (let i = 0; i < triCount; i++) {
+      const t = triangles[i]
+      array[i * 3] = t.i0
+      array[i * 3 + 1] = t.i1
+      array[i * 3 + 2] = t.i2
+    }
+
+    indexAttr.needsUpdate = true
   }
 
   onDisplayRangeChanged(
