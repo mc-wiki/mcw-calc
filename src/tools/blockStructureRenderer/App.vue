@@ -344,10 +344,10 @@ watch([debugChunkRange], ([val]) => {
         <!--        <CdxCheckbox v-model="postPipelineRef.enableOIT">-->
         <!--          {{ t('blockStructureRenderer.scene.enableOIT') }}-->
         <!--        </CdxCheckbox>-->
+        <CdxCheckbox v-model="disableLighting">
+          {{ t('blockStructureRenderer.scene.disableLighting') }}
+        </CdxCheckbox>
         <CdxField>
-          <CdxCheckbox v-model="disableLighting">
-            {{ t('blockStructureRenderer.scene.disableLighting') }}
-          </CdxCheckbox>
           <input id="colorPicker" v-model="bgColor" type="color" />
           <template #label>{{ t('blockStructureRenderer.scene.backgroundColor') }}</template>
         </CdxField>
