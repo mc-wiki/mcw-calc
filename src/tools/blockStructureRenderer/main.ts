@@ -1,10 +1,10 @@
 import * as vue from 'vue'
 import { z } from 'zod'
 import { createMcwI18n } from '@/utils/i18n'
-import { getParams, handleParseError, sz } from '@/utils/params'
-import plugin from '@/utils/plugin'
+import { getParams, handleParseError, sz } from '@/utils/params.ts'
+import plugin from '@/utils/plugin.ts'
 import App from './App.vue'
-import '@/init'
+import '@/init.ts'
 
 const targetEl = document.querySelector('#app')!
 
@@ -15,7 +15,7 @@ const i18n = createMcwI18n([import.meta.glob('./locale/*.json', { eager: true })
     .object({
       // Required parameters
       blocks: sz.array(sz.string(), ';'),
-      structure: sz.string().default('+'),
+      structure: sz.string(),
       // Additional render object
       marks: sz.array(sz.string(), ';').default([]),
       // Default options
@@ -24,7 +24,7 @@ const i18n = createMcwI18n([import.meta.glob('./locale/*.json', { eager: true })
       animatedTexture: sz.boolean().default(true),
       showInvisibleBlocks: sz.boolean().default(false),
       displayMarks: sz.boolean().default(true),
-      backgroundColor: sz.string().default('#ffffff'),
+      backgroundColor: sz.string().default('#78A7FF'), // plain
       backgroundAlpha: sz.number().default(255),
     })
     .safeParse(await getParams())

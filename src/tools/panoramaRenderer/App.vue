@@ -16,8 +16,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { onMounted, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import BsrPopup from '@/tools/blockStructureRenderer/BsrPopup.vue'
 import { getImageLink } from '@/utils/image'
-import BsrPopup from '../blockStructureRenderer/BsrPopup.vue'
 import panoramaOverlay from './panorama_overlay.png'
 
 const props = defineProps<{
@@ -29,7 +29,7 @@ const props = defineProps<{
 const { t } = useI18n()
 
 const panoramaImages = ref<THREE.Texture[]>([])
-const rendererAvailable = WebGL.isWebGLAvailable()
+const rendererAvailable = WebGL.isWebGL2Available()
 const renderTarget = ref<HTMLElement | null>(null)
 let renderer: THREE.WebGLRenderer
 let scene: THREE.Scene
@@ -296,7 +296,7 @@ const outerObserver = new IntersectionObserver(([entry]) => {
 
       animate()
     } else {
-      renderTarget.value?.appendChild(WebGL.getWebGLErrorMessage())
+      renderTarget.value?.appendChild(WebGL.getWebGL2ErrorMessage())
     }
     outerObserver.unobserve(wrapper.value!)
   }

@@ -1,138 +1,59 @@
-import * as THREE from 'three'
+import type { DirectionName } from '../store/types.ts'
+import * as THREE from 'three/webgpu'
+import {
+  MATRIX_IDENTITY,
+  VECTOR_X_NEG_ONE,
+  VECTOR_X_ONE,
+  VECTOR_Y_NEG_ONE,
+  VECTOR_Y_ONE,
+  VECTOR_Z_NEG_ONE,
+  VECTOR_Z_ONE,
+} from '../const.ts'
+import { DIRECTIONS } from '../store/types.ts'
 
-// Direction Utility Functions ---------------------------------------------------------------------
-
-export enum Direction {
-  DOWN = 'down',
-  UP = 'up',
-  NORTH = 'north',
-  SOUTH = 'south',
-  WEST = 'west',
-  EAST = 'east',
+// Direction and Rotation --------------------------------------------------------------------------
+export const DIRECTION_VEC = {
+  down: VECTOR_Y_NEG_ONE,
+  up: VECTOR_Y_ONE,
+  north: VECTOR_Z_NEG_ONE,
+  south: VECTOR_Z_ONE,
+  west: VECTOR_X_NEG_ONE,
+  east: VECTOR_X_ONE,
 }
 
-export function isHorizontalDirection(direction: Direction): boolean {
-  return (
-    direction === Direction.NORTH ||
-    direction === Direction.SOUTH ||
-    direction === Direction.WEST ||
-    direction === Direction.EAST
-  )
+export const DIRECTION_REVERSE: Record<DirectionName, DirectionName> = {
+  down: 'up',
+  up: 'down',
+  north: 'south',
+  south: 'north',
+  west: 'east',
+  east: 'west',
 }
 
-export function isVerticalDirection(direction: Direction): boolean {
-  return direction === Direction.UP || direction === Direction.DOWN
+export const Y_DIRECTION_PERMUTATION: Record<DirectionName, DirectionName[] & { length: 4 }> = {
+  north: ['north', 'east', 'south', 'west'],
+  east: ['east', 'south', 'west', 'north'],
+  south: ['south', 'west', 'north', 'east'],
+  west: ['west', 'north', 'east', 'south'],
+  up: ['up', 'up', 'up', 'up'],
+  down: ['down', 'down', 'down', 'down'],
 }
 
-export function oppositeDirection(direction: Direction): Direction {
-  switch (direction) {
-    case Direction.DOWN:
-      return Direction.UP
-    case Direction.UP:
-      return Direction.DOWN
-    case Direction.NORTH:
-      return Direction.SOUTH
-    case Direction.SOUTH:
-      return Direction.NORTH
-    case Direction.WEST:
-      return Direction.EAST
-    case Direction.EAST:
-      return Direction.WEST
-  }
+export const X_DIRECTION_PERMUTATION: Record<DirectionName, DirectionName[] & { length: 4 }> = {
+  north: ['north', 'down', 'south', 'up'],
+  east: ['east', 'east', 'east', 'east'],
+  south: ['south', 'up', 'north', 'down'],
+  west: ['west', 'west', 'west', 'west'],
+  up: ['up', 'north', 'down', 'south'],
+  down: ['down', 'south', 'up', 'north'],
 }
 
-export function getStepX(direction: Direction): number {
-  switch (direction) {
-    case Direction.WEST:
-      return -1
-    case Direction.EAST:
-      return 1
-    default:
-      return 0
-  }
-}
-
-export function getStepZ(direction: Direction): number {
-  switch (direction) {
-    case Direction.NORTH:
-      return -1
-    case Direction.SOUTH:
-      return 1
-    default:
-      return 0
-  }
-}
-
-export function moveTowardsDirection(
-  x: number,
-  y: number,
-  z: number,
-  direction: Direction,
-): [number, number, number] {
-  switch (direction) {
-    case Direction.DOWN:
-      return [x, y - 1, z]
-    case Direction.UP:
-      return [x, y + 1, z]
-    case Direction.NORTH:
-      return [x, y, z - 1]
-    case Direction.SOUTH:
-      return [x, y, z + 1]
-    case Direction.WEST:
-      return [x - 1, y, z]
-    case Direction.EAST:
-      return [x + 1, y, z]
-  }
-}
-
-export function getVectorFromDirection(direction: Direction): THREE.Vector3 {
-  switch (direction) {
-    case Direction.DOWN:
-      return new THREE.Vector3(0, -1, 0)
-    case Direction.UP:
-      return new THREE.Vector3(0, 1, 0)
-    case Direction.NORTH:
-      return new THREE.Vector3(0, 0, -1)
-    case Direction.SOUTH:
-      return new THREE.Vector3(0, 0, 1)
-    case Direction.WEST:
-      return new THREE.Vector3(-1, 0, 0)
-    case Direction.EAST:
-      return new THREE.Vector3(1, 0, 0)
-  }
-}
-
-export function getUVLocalToGlobalFromDirection(direction: Direction): THREE.Matrix4 {
-  switch (direction) {
-    case Direction.SOUTH:
-      return new THREE.Matrix4()
-    case Direction.EAST:
-      return new THREE.Matrix4().makeRotationY(Math.PI / 2)
-    case Direction.WEST:
-      return new THREE.Matrix4().makeRotationY(-Math.PI / 2)
-    case Direction.NORTH:
-      return new THREE.Matrix4().makeRotationY(Math.PI)
-    case Direction.UP:
-      return new THREE.Matrix4().makeRotationX(-Math.PI / 2)
-    case Direction.DOWN:
-      return new THREE.Matrix4().makeRotationX(Math.PI / 2)
-  }
-}
-
-export function getUVGlobalToLocalFromDirection(direction: Direction): THREE.Matrix4 {
-  return getUVLocalToGlobalFromDirection(direction).invert()
-}
-
-export function getDirectionFromName(name: string): Direction {
-  return Direction[name.toUpperCase() as keyof typeof Direction]
-}
-
-export function findNearestDirection(vector: THREE.Vector3): Direction {
-  let nearestDirection = Direction.UP
-  let nearestDot = -Infinity
-  const directions = Object.values(Direction)
-  for (const direction of directions) {
-    const dot = getVectorFromDirection(direction).dot(vector)
+export function findNearestDirection(vector: THREE.Vector3, inside: boolean = true) {
+  if (!Number.isFinite(vector.length())) return 'up'
+  let nearestDirection: DirectionName = 'up'
+  let nearestDot = inside ? -Infinity : 0
+  for (const direction of DIRECTIONS) {
+    const dot = DIRECTION_VEC[direction].dot(vector)
     if (dot > nearestDot) {
       nearestDot = dot
       nearestDirection = direction
@@ -141,7 +62,27 @@ export function findNearestDirection(vector: THREE.Vector3): Direction {
   return nearestDirection
 }
 
-// Model Rotation Class ----------------------------------------------------------------------------
+export function moveTowards(
+  x: number,
+  y: number,
+  z: number,
+  dir: DirectionName,
+): [number, number, number] {
+  switch (dir) {
+    case 'north':
+      return [x, y, z - 1]
+    case 'south':
+      return [x, y, z + 1]
+    case 'west':
+      return [x - 1, y, z]
+    case 'east':
+      return [x + 1, y, z]
+    case 'up':
+      return [x, y + 1, z]
+    case 'down':
+      return [x, y - 1, z]
+  }
+}
 
 export class Rotation {
   x: number
@@ -156,18 +97,26 @@ export class Rotation {
     return `[${this.x},${this.y}]`
   }
 
-  asMatrix(): THREE.Matrix4 {
+  invertMatrix() {
+    if (this.isIdentity()) return MATRIX_IDENTITY
+    const matrix = new THREE.Matrix4()
+    matrix.multiply(new THREE.Matrix4().makeRotationX((this.x / 180) * Math.PI))
+    matrix.multiply(new THREE.Matrix4().makeRotationY((this.y / 180) * Math.PI))
+    return matrix
+  }
+
+  asMatrix() {
+    if (this.isIdentity()) return MATRIX_IDENTITY
     const matrix = new THREE.Matrix4()
     matrix.multiply(new THREE.Matrix4().makeRotationY((-this.y / 180) * Math.PI))
     matrix.multiply(new THREE.Matrix4().makeRotationX((-this.x / 180) * Math.PI))
     return matrix
   }
 
-  transformDirection(direction: Direction): Direction {
-    const matrix = this.asMatrix()
-    const vector = getVectorFromDirection(direction)
-    vector.applyMatrix4(matrix)
-    return findNearestDirection(vector)
+  transformDirection(direction: DirectionName) {
+    if (this.isIdentity()) return direction
+    const xRot = X_DIRECTION_PERMUTATION[direction][Math.round(this.x / 90) % 4]
+    return Y_DIRECTION_PERMUTATION[xRot][Math.round(this.y / 90) % 4]
   }
 
   isIdentity(): boolean {
@@ -176,6 +125,11 @@ export class Rotation {
 }
 
 export const IDENTITY_ROTATION = new Rotation(0, 0)
+
+export function clamp(value: number, min: number, max: number) {
+  if (value < min) return min
+  return Math.min(value, max)
+}
 
 // Voxel Shape Utility Functions -------------------------------------------------------------------
 

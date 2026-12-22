@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import type { VirtualElement } from '@floating-ui/vue'
-import type { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-import { flip, offset, shift, useFloating } from '@floating-ui/vue'
+import type { CLightmapInfo } from './renderer/lightmap.ts'
+import type { Renderer, Updater } from './renderer/types.ts'
 import {
   CdxButton,
   CdxCheckbox,
@@ -10,24 +9,31 @@ import {
   CdxSelect,
   CdxTextInput,
 } from '@wikimedia/codex'
-import { cdxIconCamera, cdxIconCut, cdxIconImage, cdxIconShare } from '@wikimedia/codex-icons'
-import * as THREE from 'three'
-import WebGL from 'three/addons/capabilities/WebGL.js'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { computed, onMounted, ref, useTemplateRef, watch, watchEffect } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { BlockStateModelManager } from '@/tools/blockStructureRenderer/model.ts'
 import {
-  bakeBlockMarkers,
-  bakeBlockModelRenderLayer,
-  bakeFluidRenderLayer,
-  bakeInvisibleBlocks,
-  BlockStructure,
-  NameMapping,
-} from '@/tools/blockStructureRenderer/renderer.ts'
-import { saveAsLitematic, saveAsStructureFile } from '@/tools/blockStructureRenderer/structure.ts'
-import { MaterialPicker } from '@/tools/blockStructureRenderer/texture.ts'
+  cdxIconCamera,
+  cdxIconCut,
+  cdxIconImage,
+  cdxIconLightbulb,
+  cdxIconShare,
+  cdxIconThreeDimensional,
+} from '@wikimedia/codex-icons'
+import * as THREE from 'three/webgpu'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import BsrPopup from './BsrPopup.vue'
+import { DEBUG_MODE, FORCE_WEBGL_RENDERING } from './const.ts'
+import { ChunkBlockRenderer } from './renderer/block.ts'
+import { InvisibleBlockRenderer } from './renderer/invisible.ts'
+import { LightUpdater } from './renderer/light.ts'
+import { LightmapUpdater, OVERWORLD_PRESET } from './renderer/lightmap.ts'
+import { MarkRenderer } from './renderer/marks.ts'
+import { computeRangeDiff, isSameRange, Range } from './renderer/types.ts'
+import { fromDefaultCameraData, SceneController } from './scene/controller.ts'
+import { exportFramebufferToFile, exportTextureToFile } from './scene/debug.ts'
+import { PostPipeline } from './scene/post-pipeline.ts'
+import { Store } from './store/store.ts'
+import { BlockStructure } from './store/structure.ts'
+import { TextureManager } from './store/texture.ts'
 
 const props = defineProps<{
   blocks: string[]
@@ -44,524 +50,343 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
+const bgColor = ref(props.backgroundColorDefault)
+const bgAlpha = ref(props.backgroundAlphaDefault)
 
 const renderTarget = useTemplateRef('render-target')
-const loaded = ref(false)
-const orthographic = ref(props.orthographicDefault)
-const animatedTexture = ref(props.animatedTextureDefault)
-const invisibleBlocks = ref(props.showInvisibleBlocksDefault)
-const displayMarks = ref(props.displayMarksDefault)
-const backgroundColor = ref(props.backgroundColorDefault)
-const backgroundAlpha = ref(props.backgroundAlphaDefault)
+// @ts-ignore lazy model binding
+const controllerRef = ref<SceneController>(null)
+// @ts-ignore lazy model binding
+const postPipelineRef = ref<PostPipeline>(null)
+const scene = new THREE.Scene()
+const ticks = ref(0)
 
+// Ranges ------------------------------------------------------------------------------------------
+const structure = new BlockStructure(props.structure, props.blocks)
+const updateLight = ref(true)
+const disableLighting = ref(false)
+const nowRange = ref([0, structure.y - 1])
+const nowLightRange = ref([0, structure.y - 1])
+const displayMarks = ref(props.displayMarksDefault)
+const invisibleBlocks = ref(props.showInvisibleBlocksDefault)
+
+// Worker & Render System Setup --------------------------------------------------------------------
+const worker = new Worker(new URL('./compiler/worker', import.meta.url), { type: 'module' })
+const store = new Store(worker)
+const animating = ref(props.animatedTextureDefault)
+const textureMgr = new TextureManager(animating, store, worker)
+
+const lightUpdater = new LightUpdater(updateLight, disableLighting, worker, structure)
+const lightComputing = computed(() => lightUpdater.computing.value)
+const lightmapInfo = ref<CLightmapInfo>({ brightness: 50 })
+const lightmapUpdater = new LightmapUpdater(OVERWORLD_PRESET, lightmapInfo)
+const updaterArray: Updater[] = [lightUpdater, lightmapUpdater]
+const chunkRenderer = new ChunkBlockRenderer(worker, structure, lightmapUpdater, textureMgr)
+const compiling = computed(() => chunkRenderer.pendingSize.value > 0)
+const markRenderer = new MarkRenderer(displayMarks, structure.y, props.marks)
+const invisibleRenderer = new InvisibleBlockRenderer(invisibleBlocks, structure)
+const rendererArray: Renderer[] = [chunkRenderer, markRenderer, invisibleRenderer]
+
+// Three.js Renderer Setup -------------------------------------------------------------------------
+let renderer: THREE.WebGPURenderer | null = null
+async function getRenderer() {
+  if (renderer) return renderer
+  renderer = new THREE.WebGPURenderer({
+    alpha: true,
+    antialias: false,
+    forceWebGL: FORCE_WEBGL_RENDERING,
+  }) // Do not enable antialiasing: it makes block edges black
+  renderer.toneMapping = THREE.NoToneMapping
+  renderer.outputColorSpace = THREE.NoColorSpace
+  renderer.setPixelRatio(window.devicePixelRatio)
+  renderer.domElement.tabIndex = 0
+  await renderer.init()
+  renderer.setClearColor(bgColor.value, bgAlpha.value / 255)
+  return renderer
+}
+
+function updateDisplay(renderer: THREE.WebGPURenderer, controller: SceneController) {
+  const rect = renderTarget.value?.getBoundingClientRect() ?? new DOMRect()
+  const width = rect.right - rect.left
+  const height = rect.bottom - rect.top
+  controller.onResize(width, height)
+  renderer.setSize(width, height)
+  rendererArray.forEach((r) => r.onResize?.(width, height))
+}
+
+function onAnimateLoop(
+  renderer: THREE.WebGPURenderer,
+  controller: SceneController,
+  postEffect: PostPipeline,
+) {
+  requestAnimationFrame(() => onAnimateLoop(renderer, controller, postEffect))
+  controller.onAnimateLoop()
+  rendererArray.forEach((r) => r.onAnimationLoop?.(scene))
+  postEffect.render()
+}
+
+function doTickLoop() {
+  const tickNow = ticks.value
+  ticks.value += 1
+  textureMgr.onTickLoop()
+  updaterArray.forEach((r) => r.onTickLoop?.(tickNow))
+  rendererArray.forEach((r) => r.onTickLoop?.(tickNow))
+  chunkRenderer.sortTriangles(controllerRef.value!.camera)
+}
+
+function recompile(display: Range, update: Range[], remove: Range[] = []) {
+  updaterArray.forEach((r) => r.onDisplayRangeChanged?.(scene, display, update, remove))
+  rendererArray.forEach((r) => r.onDisplayRangeChanged?.(scene, display, update, remove))
+}
+
+onMounted(async () => {
+  if (renderTarget.value) {
+    const renderer = await getRenderer()
+    renderTarget.value.appendChild(renderer.domElement)
+    const controller = new SceneController(
+      {
+        fov: 70,
+        zoom: 1,
+        ...fromDefaultCameraData(props.cameraPosData ?? []),
+      },
+      renderer.domElement,
+    )
+    controllerRef.value = controller
+    if (props.orthographicDefault) controller.isOrthographic.value = true
+
+    updateDisplay(renderer, controller)
+    new ResizeObserver(() => updateDisplay(renderer, controller)).observe(renderTarget.value)
+    const fullRange = new Range(0, structure.y - 1)
+    recompile(fullRange, [fullRange])
+    setInterval(doTickLoop, 1000 / 20)
+
+    const postPipeline = new PostPipeline(scene, renderer, controller)
+    postPipelineRef.value = postPipeline
+    onAnimateLoop(renderer, controller, postPipeline)
+  }
+})
+
+// UI & Operations ---------------------------------------------------------------------------------
 const displayModeStr = [
-  t('blockStructureRenderer.displayModes.all'),
-  t('blockStructureRenderer.displayModes.yRange'),
-  t('blockStructureRenderer.displayModes.selectedY'),
+  t('blockStructureRenderer.range.displayModes.all'),
+  t('blockStructureRenderer.range.displayModes.yRange'),
+  t('blockStructureRenderer.range.displayModes.selectedY'),
 ]
-const displayModes = displayModeStr.map((str) => ({
-  value: str,
-}))
+const displayModes = displayModeStr.map((str) => ({ value: str }))
 const displayMode = ref(displayModeStr[0])
 const ySelected = ref(0)
 const yRangeMin = ref(0)
-const yRangeMax = ref(0)
-
-const cameraSettingModeStr = [
-  t('blockStructureRenderer.cameraSetting.drag'),
-  t('blockStructureRenderer.cameraSetting.manual'),
-]
-const cameraSettingModes = cameraSettingModeStr.map((str) => ({
-  value: str,
-}))
-const cameraSettingMode = ref(cameraSettingModeStr[0])
-
-// Three.js Renderer Setup -------------------------------------------------------------------------
-
-const rendererAvailable = WebGL.isWebGLAvailable()
-const renderer = new THREE.WebGLRenderer({
-  preserveDrawingBuffer: true,
-  alpha: true,
-  antialias: false,
-}) // Do not enable antialiasing: it makes block edges black
-renderer.setPixelRatio(window.devicePixelRatio)
-renderer.domElement.tabIndex = 0
-
-const scene = new THREE.Scene()
-const orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000)
-const perspectiveCamera = new THREE.PerspectiveCamera(75, 2, 0.1, 1000)
-const orthoControl = new OrbitControls(orthographicCamera, renderer.domElement)
-const persControl = new OrbitControls(perspectiveCamera, renderer.domElement)
-const camera = computed(() => (orthographic.value ? orthographicCamera : perspectiveCamera))
-const control = computed(() => (orthographic.value ? orthoControl : persControl))
-const nonCamera = computed(() => (orthographic.value ? perspectiveCamera : orthographicCamera))
-const nonControl = computed(() => (orthographic.value ? persControl : orthoControl))
-const cameras = [orthographicCamera, perspectiveCamera]
-const controls = [orthoControl, persControl]
-orthoControl.enableZoom = false
-persControl.enableZoom = false
-
-// Material and model setup ------------------------------------------------------------------------
-
-const requireReBake = ref(false)
-const lineMaterialList = ref([] as LineMaterial[])
-
-const blockStructure = new BlockStructure(props.structure, props.marks)
-const nameMapping = new NameMapping(props.blocks)
-const modelManager = new BlockStateModelManager(nameMapping)
-const materialPicker = new MaterialPicker(
-  modelManager,
-  () => {
-    loaded.value = true
-    requireReBake.value = true
-  },
-  () => animatedTexture.value,
-)
-
-function clearScene() {
-  scene.children.forEach((child) => {
-    child.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.material.dispose()
-        obj.geometry.dispose()
-      }
-    })
-  })
-  scene.clear()
-  lineMaterialList.value = []
-}
-
-function reBakeRenderLayers() {
-  clearScene()
-  bakeFluidRenderLayer(scene, materialPicker, blockStructure, nameMapping, modelManager)
-  bakeBlockModelRenderLayer(scene, materialPicker, blockStructure, nameMapping, modelManager)
-  if (displayMarks.value) bakeBlockMarkers(scene, blockStructure)
-  if (invisibleBlocks.value)
-    lineMaterialList.value = bakeInvisibleBlocks(renderer, scene, nameMapping, blockStructure)
-}
-
-// Camera Settings ---------------------------------------------------------------------------------
-
-const cameraX = ref(0)
-const cameraY = ref(0)
-const cameraZ = ref(0)
-const cameraCenterX = ref(0)
-const cameraCenterY = ref(0)
-const cameraCenterZ = ref(0)
-const cameraFOV = ref(70)
-const cameraZoom = ref(1)
-
-const isLeftMoving = ref(false)
-const isRightMoving = ref(false)
-const isForwardMoving = ref(false)
-const isBackwardMoving = ref(false)
-const isUpMoving = ref(false)
-const isDownMoving = ref(false)
-const moving = [
-  isLeftMoving,
-  isRightMoving,
-  isForwardMoving,
-  isBackwardMoving,
-  isUpMoving,
-  isDownMoving,
-]
-const MOVING_KEYS = ['a', 'd', 'w', 's', ' ', 'shift']
-
-function parsePosition(value?: string) {
-  if (value) {
-    const pos = value.split(',')
-    const x = Number.parseFloat(pos[0].trim())
-    const y = Number.parseFloat(pos[1].trim())
-    const z = Number.parseFloat(pos[2].trim())
-    if (!Number.isNaN(x) && !Number.isNaN(y) && !Number.isNaN(z)) return [x, y, z]
-  }
-}
-
-const CAMERA_DEFAULT_POS = [blockStructure.x / 2, blockStructure.y * 1.5, blockStructure.z * 1.5]
-const LOOK_DEFAULT_POS = [blockStructure.x / 2, blockStructure.y / 2, blockStructure.z / 2]
-const defaultCameraPos = parsePosition(props.cameraPosData[0]) ?? CAMERA_DEFAULT_POS
-const defaultCameraLookingPos = parsePosition(props.cameraPosData[1]) ?? LOOK_DEFAULT_POS
-
-function resetCamera() {
-  cameraX.value = defaultCameraPos[0]
-  cameraY.value = defaultCameraPos[1]
-  cameraZ.value = defaultCameraPos[2]
-  cameraCenterX.value = defaultCameraLookingPos[0]
-  cameraCenterY.value = defaultCameraLookingPos[1]
-  cameraCenterZ.value = defaultCameraLookingPos[2]
-}
-
-// Tooltip & Help ----------------------------------------------------------------------------------
-
-const dragTooltip = useTemplateRef('drag-tooltip')
-const showHelp = ref(false)
-const tooltipOpen = ref(false)
-const focused = ref(false)
-
-const virtualEl = ref<VirtualElement>({
-  getBoundingClientRect() {
-    return new DOMRect()
-  },
-})
-const { floatingStyles, update } = useFloating(virtualEl, dragTooltip, {
-  open: tooltipOpen,
-  placement: 'right-start',
-  middleware: [
-    offset({
-      alignmentAxis: 20,
-    }),
-    flip(),
-    shift(),
-  ],
-})
-
-// Event listeners & Watch Effect ------------------------------------------------------------------
-
-renderer.domElement.addEventListener('wheel', (event) => {
-  event.preventDefault()
-  if (orthographic.value) cameraZoom.value = Math.max(0.1, cameraZoom.value - event.deltaY * 0.0001)
-  else cameraFOV.value = Math.min(110, Math.max(30, cameraFOV.value + event.deltaY * 0.01))
-})
-
-renderer.domElement.addEventListener('keydown', (event) => {
-  event.preventDefault()
-  const index = MOVING_KEYS.indexOf(event.key.toLowerCase())
-  if (index === -1) return
-  moving[index].value = true
-})
-
-renderer.domElement.addEventListener('keyup', (event) => {
-  event.preventDefault()
-  const index = MOVING_KEYS.indexOf(event.key.toLowerCase())
-  if (index === -1) return
-  moving[index].value = false
-})
-
-renderer.domElement.addEventListener('focusin', () => {
-  focused.value = true
-  showHelp.value = true
-  tooltipOpen.value = false
-  setTimeout(() => {
-    showHelp.value = false
-  }, 4000)
-})
-
-renderer.domElement.addEventListener('focusout', () => {
-  focused.value = false
-  showHelp.value = false
-  moving.forEach((ref) => (ref.value = false))
-})
-
-renderer.domElement.addEventListener('mouseenter', () => {
-  if (!focused.value) tooltipOpen.value = true
-})
-
-renderer.domElement.addEventListener('mouseleave', () => {
-  tooltipOpen.value = false
-})
-
-renderer.domElement.addEventListener('mousemove', (event) => {
-  if (!focused.value) {
-    virtualEl.value.getBoundingClientRect = () => {
-      if (!renderTarget.value) return new DOMRect()
-      const x = Math.min(
-        Math.max(event.clientX, renderTarget.value.getBoundingClientRect().left),
-        renderTarget.value.getBoundingClientRect().right,
-      )
-      const y = Math.min(
-        Math.max(event.clientY, renderTarget.value.getBoundingClientRect().top),
-        renderTarget.value.getBoundingClientRect().bottom,
-      )
-      return new DOMRect(x, y, 0, 0)
-    }
-    update()
-  }
-})
-
-watch([displayMode, yRangeMin, yRangeMax, ySelected], () => {
-  const mode = displayModeStr.findIndex((str) => str === displayMode.value)
-  if (mode === 1) {
-    if ((!yRangeMin.value && yRangeMin.value !== 0) || (!yRangeMax.value && yRangeMax.value !== 0))
-      return
-    if (yRangeMax.value > blockStructure.y - 1) return
-    if (yRangeMin.value < 0) return
-    if (yRangeMin.value > yRangeMax.value) return
-    blockStructure.yRange = [yRangeMin.value, yRangeMax.value + 1]
-  } else if (mode === 2) {
-    if (!ySelected.value && ySelected.value !== 0) return
-    if (ySelected.value < 0) return
-    if (ySelected.value > blockStructure.y - 1) return
-    blockStructure.yRange = [ySelected.value, ySelected.value + 1]
-  } else {
-    blockStructure.yRange = undefined
-  }
-  requireReBake.value = true
-})
-
-const syncing = ref(false)
-const listener = () => {
-  if (syncing.value) return
-  syncing.value = true
-  ;[cameraCenterX.value, cameraCenterY.value, cameraCenterZ.value] = control.value.target
-  ;[cameraX.value, cameraY.value, cameraZ.value] = camera.value.position
-  nonControl.value.target = control.value.target
-  nonCamera.value.position.copy(camera.value.position)
-  syncing.value = false
-  cameras.forEach((c) => c.updateProjectionMatrix())
-  renderer.render(scene, camera.value)
-}
-watch(
-  [control],
-  ([value], [oldValue]) => {
-    oldValue?.removeEventListener('change', listener)
-    value.addEventListener('change', listener)
-  },
-  { immediate: true },
-)
-
-watch([cameraX, cameraY, cameraZ, cameraCenterX, cameraCenterY, cameraCenterZ], () => {
-  if (syncing.value) return
-  syncing.value = true
-  const center = new THREE.Vector3(cameraCenterX.value, cameraCenterY.value, cameraCenterZ.value)
-  controls.forEach((control) => (control.target = center))
-  cameras.forEach((camera) => {
-    camera.position.set(cameraX.value, cameraY.value, cameraZ.value)
-    camera.lookAt(center)
-    camera.updateProjectionMatrix()
-  })
-  syncing.value = false
-})
-
-watchEffect(() => {
-  orthographicCamera.zoom = cameraZoom.value
-  orthographicCamera.updateProjectionMatrix()
-})
-
-watchEffect(() => {
-  perspectiveCamera.fov = cameraFOV.value
-  perspectiveCamera.updateProjectionMatrix()
-})
-
-watchEffect(() => {
-  renderer.setClearColor(backgroundColor.value, backgroundAlpha.value / 255)
-})
-
-watch([displayMarks, invisibleBlocks], () => {
-  requireReBake.value = true
-})
-
-watch([cameraSettingMode], () => {
-  const enabled = cameraSettingMode.value === cameraSettingModeStr[0]
-  controls.forEach((control) => (control.enabled = enabled))
-})
-
-// Save as file ------------------------------------------------------------------------------------
+const yRangeMax = ref(structure.y - 1)
+const immediateApplyRangeChange = ref(false)
 
 function saveRenderedImage() {
   const downloadLink = document.createElement('a')
   downloadLink.setAttribute('download', 'block_structure.png')
-  renderer.domElement.toBlob((blob) => {
+  renderer?.domElement.toBlob((blob) => {
     const url = URL.createObjectURL(blob!)
     downloadLink.setAttribute('href', url)
     downloadLink.click()
   })
 }
 
-async function saveStructureFile() {
-  const downloadLink = document.createElement('a')
-  downloadLink.setAttribute('download', 'block_structure.nbt')
-  const blob = new Blob([(await saveAsStructureFile(blockStructure, nameMapping)) as BlobPart])
-  const url = URL.createObjectURL(blob)
-  downloadLink.setAttribute('href', url)
-  downloadLink.click()
+async function saveFile(data: Promise<BlobPart>) {
+  try {
+    const downloadLink = document.createElement('a')
+    downloadLink.setAttribute('download', 'block_structure.nbt')
+    const blob = new Blob([await data])
+    const url = URL.createObjectURL(blob)
+    downloadLink.setAttribute('href', url)
+    downloadLink.click()
+  } catch (e) {
+    console.error(e)
+  }
 }
 
-async function saveLitematic() {
-  const downloadLink = document.createElement('a')
-  downloadLink.setAttribute('download', 'block_structure.litematic')
-  const blob = new Blob([(await saveAsLitematic(blockStructure, nameMapping)) as BlobPart])
-  const url = URL.createObjectURL(blob)
-  downloadLink.setAttribute('href', url)
-  downloadLink.click()
-}
+function doApplyRangeChange() {
+  const prevRangeVal = nowRange.value
+  const prevRangeObj = new Range(prevRangeVal[0], prevRangeVal[1])
 
-// Main render loop --------------------------------------------------------------------------------
-const lastTime = ref(Date.now())
-
-function animate() {
-  requestAnimationFrame(animate)
-
-  // Check if the render target is visible
-  if (renderTarget.value?.offsetParent === null) {
-    if (requireReBake.value) return
-    requireReBake.value = true
-    clearScene()
-    return
-  }
-  if (requireReBake.value) {
-    reBakeRenderLayers()
-    requireReBake.value = false
-  }
-
-  const bounds = renderTarget.value?.getBoundingClientRect() ?? new DOMRect()
-  if (
-    (bounds.top <= 0 && bounds.bottom <= 0) ||
-    (bounds.top >= document.documentElement.clientHeight &&
-      bounds.bottom >= document.documentElement.clientHeight) ||
-    (bounds.left <= 0 && bounds.right <= 0) ||
-    (bounds.left >= document.documentElement.clientWidth &&
-      bounds.right >= document.documentElement.clientWidth)
-  ) {
-    return
-  }
-
-  // Move Control
-  const delta = (Date.now() - lastTime.value) / 1000
-  lastTime.value = Date.now()
-  const moveSpeed = 5 * delta
-  let x = 0
-  let y = 0
-  let z = 0
-  if (isForwardMoving.value) z += moveSpeed
-  if (isBackwardMoving.value) z -= moveSpeed
-  if (isLeftMoving.value) x -= moveSpeed
-  if (isRightMoving.value) x += moveSpeed
-  if (isUpMoving.value) y += moveSpeed
-  if (isDownMoving.value) y -= moveSpeed
-  if (x || z) {
-    const forward = new THREE.Vector3()
-    camera.value.getWorldDirection(forward)
-    forward.y = 0
-    forward.normalize()
-    const right = new THREE.Vector3()
-    right.crossVectors(forward, new THREE.Vector3(0, 1, 0))
-    cameraX.value += x * right.x + z * forward.x
-    cameraCenterX.value += x * right.x + z * forward.x
-    cameraZ.value += x * right.z + z * forward.z
-    cameraCenterZ.value += x * right.z + z * forward.z
-  }
-  if (y) {
-    cameraY.value += y
-    cameraCenterY.value += y
-  }
-
-  renderer.render(scene, camera.value)
-}
-
-function updateDisplay() {
-  const rect = renderTarget.value?.getBoundingClientRect() ?? new DOMRect()
-  const width = rect.right - rect.left
-  const height = rect.bottom - rect.top
-  const aspect = width / height
-  perspectiveCamera.aspect = aspect
-  orthographicCamera.left = -aspect * 2
-  orthographicCamera.right = aspect * 2
-  orthographicCamera.top = 2
-  orthographicCamera.bottom = -2
-  renderer.setSize(width, height)
-  orthographicCamera.updateProjectionMatrix()
-  perspectiveCamera.updateProjectionMatrix()
-  lineMaterialList.value.forEach((lineMaterial) => {
-    lineMaterial.resolution.set(width, height)
-  })
-}
-
-onMounted(() => {
-  if (rendererAvailable && renderTarget.value) {
-    virtualEl.value.contextElement = renderTarget.value
-    yRangeMax.value = blockStructure.y - 1
-    updateDisplay()
-    resetCamera()
-    renderTarget.value.appendChild(renderer.domElement)
-    new ResizeObserver(updateDisplay).observe(renderTarget.value)
-    animate()
+  const mode = displayModeStr.findIndex((str) => str === displayMode.value)
+  if (mode === 1) {
+    if ((!yRangeMin.value && yRangeMin.value !== 0) || (!yRangeMax.value && yRangeMax.value !== 0))
+      return
+    if (yRangeMax.value >= structure.y) return
+    if (yRangeMin.value < 0) return
+    if (yRangeMin.value > yRangeMax.value) return
+    nowRange.value = [yRangeMin.value, yRangeMax.value]
+  } else if (mode === 2) {
+    if (!ySelected.value && ySelected.value !== 0) return
+    if (ySelected.value < 0) return
+    if (ySelected.value > structure.y) return
+    nowRange.value = [ySelected.value, ySelected.value]
   } else {
-    renderTarget.value?.appendChild(WebGL.getWebGLErrorMessage())
+    nowRange.value = [0, structure.y - 1]
   }
+  const nowRangeVal = nowRange.value
+  const nowRangeObj = new Range(nowRangeVal[0], nowRangeVal[1])
+
+  if (isSameRange(prevRangeObj, nowRangeObj)) return
+  if (updateLight.value && !disableLighting.value) {
+    nowLightRange.value = nowRangeVal
+    recompile(nowRangeObj, [nowRangeObj], [prevRangeObj])
+  } else {
+    const { update, remove } = computeRangeDiff(prevRangeObj, nowRangeObj)
+    recompile(nowRangeObj, update, remove)
+  }
+}
+
+watch([displayMode, yRangeMin, yRangeMax, ySelected], () => {
+  if (immediateApplyRangeChange.value) doApplyRangeChange()
+})
+
+// Watchers for Rendering --------------------------------------------------------------------------
+watch([bgColor, bgAlpha], async ([color, alpha]) =>
+  (await getRenderer()).setClearColor(color, alpha / 255),
+)
+
+watch([updateLight], ([shouldUpdate]) => {
+  if (!shouldUpdate) return
+  const lightRange = new Range(nowLightRange.value[0], nowLightRange.value[1])
+  const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
+  const { update, remove } = computeRangeDiff(lightRange, nowRangeObj)
+  lightUpdater.onDisplayRangeChanged(scene, nowRangeObj, update, remove)
+  chunkRenderer.onDisplayRangeChanged(scene, nowRangeObj, [nowRangeObj], [])
+})
+
+watch([disableLighting], ([disable]) => {
+  const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
+  if (!disable) {
+    const lightRange = new Range(nowLightRange.value[0], nowLightRange.value[1])
+    const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
+    const { update, remove } = computeRangeDiff(lightRange, nowRangeObj)
+    lightUpdater.onDisplayRangeChanged(scene, nowRangeObj, update, remove)
+  }
+  chunkRenderer.onDisplayRangeChanged(scene, nowRangeObj, [nowRangeObj], [])
+})
+
+watch([displayMarks], (val) => {
+  const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
+  if (val) {
+    markRenderer.onDisplayRangeChanged(scene, nowRangeObj, [nowRangeObj], [])
+  } else {
+    markRenderer.onDisplayRangeChanged(scene, nowRangeObj, [], [nowRangeObj])
+  }
+})
+
+watch([invisibleBlocks], (val) => {
+  const nowRangeObj = new Range(nowRange.value[0], nowRange.value[1])
+  if (val) {
+    invisibleRenderer.onDisplayRangeChanged(scene, nowRangeObj, [nowRangeObj], [])
+  } else {
+    invisibleRenderer.onDisplayRangeChanged(scene, nowRangeObj, [], [nowRangeObj])
+  }
+})
+
+// Debuggers ---------------------------------------------------------------------------------------
+const showAtlas = ref(false)
+watch([showAtlas], ([val]) => {
+  if (val) renderTarget.value?.parentElement?.appendChild(textureMgr.canvas)
+  else textureMgr.canvas.remove()
+})
+
+const debugChunkRange = ref(false)
+watch([debugChunkRange], ([val]) => {
+  chunkRenderer.debugChunkRange.value = val
+  const nowRangeVal = nowRange.value
+  const nowRangeObj = new Range(nowRangeVal[0], nowRangeVal[1])
+  chunkRenderer.onDisplayRangeChanged(scene, nowRangeObj, [nowRangeObj], [])
 })
 </script>
 
 <template>
   <div
     :style="{
-      height: '100vh',
-      width: '100vw',
+      height: 'min(60vw, 100vh)',
+      width: 'min(60vw, 100vh)',
       position: 'relative',
     }"
   >
     <div
       ref="render-target"
       class="renderer-component"
+      tabindex="0"
       :style="{
-        width: '100%',
-        height: '100%',
+        width: 'min(60vw, 100vh)',
+        height: 'min(60vw, 100vh)',
         position: 'relative',
       }"
     />
     <div
-      v-if="loaded"
-      style="position: absolute; bottom: 0; right: 0; padding: 0.5em; display: flex; gap: 5px"
+      v-if="compiling || lightComputing"
+      class="absolute top-1.5 right-1.5 p-2 rounded-sm bg-opacity-50"
+      style="background: var(--background-color-base)"
     >
+      <span v-if="lightComputing">
+        {{ t('blockStructureRenderer.status.light') }}
+      </span>
+      <span v-else>
+        {{
+          t('blockStructureRenderer.status.compile', { chunks: chunkRenderer.pendingSize.value })
+        }}
+      </span>
+    </div>
+    <div class="absolute bottom-0 right-0 p-2 flex gap-1.25">
       <BsrPopup :name="t('blockStructureRenderer.optionsScene')" :icon="cdxIconImage">
-        <CdxCheckbox v-model="animatedTexture">
-          {{ t('blockStructureRenderer.animatedTexture') }}
+        <CdxCheckbox v-model="animating">
+          {{ t('blockStructureRenderer.scene.animatedTexture') }}
         </CdxCheckbox>
         <CdxCheckbox v-model="invisibleBlocks">
-          {{ t('blockStructureRenderer.renderInvisibleBlocks') }}
+          {{ t('blockStructureRenderer.scene.renderInvisibleBlocks') }}
         </CdxCheckbox>
-        <CdxCheckbox v-if="blockStructure.hasMarks()" v-model="displayMarks">
-          {{ t('blockStructureRenderer.renderMarks') }}
+        <CdxCheckbox v-if="props.marks.length > 0" v-model="displayMarks">
+          {{ t('blockStructureRenderer.scene.renderMarks') }}
         </CdxCheckbox>
-
+        <!--        <CdxCheckbox v-model="postPipelineRef.enableOIT">-->
+        <!--          {{ t('blockStructureRenderer.scene.enableOIT') }}-->
+        <!--        </CdxCheckbox>-->
+        <CdxCheckbox v-model="disableLighting">
+          {{ t('blockStructureRenderer.scene.disableLighting') }}
+        </CdxCheckbox>
         <CdxField>
-          <input id="colorPicker" v-model="backgroundColor" type="color" />
-          <template #label>
-            {{ t('blockStructureRenderer.backgroundColor') }}
-          </template>
+          <input id="colorPicker" v-model="bgColor" type="color" />
+          <template #label>{{ t('blockStructureRenderer.scene.backgroundColor') }}</template>
         </CdxField>
         <CdxField>
           <CdxTextInput
             id="backgroundAlpha"
-            v-model="backgroundAlpha"
+            v-model="bgAlpha"
             input-type="number"
             :min="0"
             :max="255"
             step="1"
           />
-
-          <template #label>
-            {{ t('blockStructureRenderer.backgroundAlpha') }}
-          </template>
+          <template #label>{{ t('blockStructureRenderer.scene.backgroundAlpha') }}</template>
         </CdxField>
-
+        <CdxField>
+          <CdxTextInput
+            id="gamma"
+            v-model="lightmapInfo.brightness"
+            input-type="number"
+            :min="0"
+            :max="100"
+            step="1"
+          />
+          <template #label>{{ t('blockStructureRenderer.scene.brightness') }}</template>
+        </CdxField>
+      </BsrPopup>
+      <BsrPopup :name="t('blockStructureRenderer.optionsRange')" :icon="cdxIconThreeDimensional">
         <CdxField>
           <CdxSelect
             id="displayMode"
             v-model:selected="displayMode"
             :menu-items="displayModes"
-            :style="{
-              width: 'fit-content',
-            }"
+            class="w-fit"
           />
-
-          <template #label>
-            {{ t('blockStructureRenderer.displayMode') }}
-          </template>
+          <template #label>{{ t('blockStructureRenderer.range.displayMode') }}</template>
         </CdxField>
         <CdxField v-if="displayMode !== displayModeStr[0]">
-          <template #label>
-            {{ t('blockStructureRenderer.renderRange') }}
-          </template>
-          <div
-            :style="{
-              display: 'flex',
-              flexDirection: 'row',
-              flexWrap: 'wrap',
-              alignItems: 'center',
-              gap: '.5rem',
-              width: 'max-content',
-            }"
-          >
+          <template #label>{{ t('blockStructureRenderer.range.renderRange') }}</template>
+          <div class="flex flex-row flex-wrap items-center gap-2 w-max">
             <CdxTextInput
               v-if="displayMode === displayModeStr[1]"
               v-model="yRangeMin"
@@ -577,8 +402,8 @@ onMounted(() => {
               v-model="yRangeMax"
               style="min-width: 100px"
               input-type="number"
-              :min="Math.min(yRangeMin, blockStructure.y - 1)"
-              :max="blockStructure.y - 1"
+              :min="Math.min(yRangeMin, structure.y - 1)"
+              :max="structure.y - 1"
               step="1"
             />
             <CdxTextInput
@@ -587,103 +412,67 @@ onMounted(() => {
               style="min-width: 100px"
               input-type="number"
               min="0"
-              :max="blockStructure.y - 1"
+              :max="structure.y - 1"
               step="1"
             />
           </div>
         </CdxField>
+        <div class="flex flex-row gap-2 items-center py-2">
+          <CdxCheckbox v-model="immediateApplyRangeChange" class="flex-1">
+            {{ t('blockStructureRenderer.range.immediate') }}
+          </CdxCheckbox>
+          <CdxButton v-if="!immediateApplyRangeChange" @click="doApplyRangeChange">
+            {{ t('blockStructureRenderer.range.apply') }}
+          </CdxButton>
+        </div>
+        <CdxCheckbox v-model="updateLight">
+          {{ t('blockStructureRenderer.range.updateLight') }}
+        </CdxCheckbox>
       </BsrPopup>
       <BsrPopup :name="t('blockStructureRenderer.optionsCamera')" :icon="cdxIconCamera">
-        <CdxCheckbox v-model="orthographic">
-          {{ t('blockStructureRenderer.orthographic') }}
+        <CdxCheckbox v-model.lazy="controllerRef.isOrthographic">
+          {{ t('blockStructureRenderer.camera.orthographic') }}
         </CdxCheckbox>
-        <div
-          :style="{
-            display: 'flex',
-            flexDirection: 'column',
-            flexWrap: 'wrap',
-            gap: '.5rem',
-            width: 'max-content',
-          }"
-        >
-          <CdxField>
-            <CdxSelect
-              id="cameraSetting"
-              v-model:selected="cameraSettingMode"
-              :menu-items="cameraSettingModes"
-              :style="{
-                width: 'fit-content',
-              }"
-            />
-
-            <template #label>
-              {{ t('blockStructureRenderer.cameraSetting') }}
-            </template>
-          </CdxField>
-          <div
-            v-if="cameraSettingMode === cameraSettingModeStr[1]"
-            :style="{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '.5rem',
-            }"
-          >
-            <div
-              :style="{
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: '.5rem',
-              }"
-            >
-              <span>{{ t('blockStructureRenderer.cameraSetting.position') }} (</span>
+        <div class="flex flex-col flex-wrap gap-2 w-max">
+          <CdxCheckbox v-model.lazy="controllerRef.manualMode">
+            {{ t('blockStructureRenderer.camera.manual') }}
+          </CdxCheckbox>
+          <div v-if="controllerRef.manualMode" class="flex flex-col gap-2">
+            <div class="flex flex-row items-center gap-2">
+              <span>{{ t('blockStructureRenderer.camera.position') }} (</span>
               <CdxTextInput
-                v-model="cameraX"
+                v-model.lazy="controllerRef.cameraX"
                 input-type="number"
                 step="0.1"
                 style="min-width: 100px"
               />
               <span>, </span>
               <CdxTextInput
-                v-model="cameraY"
+                v-model.lazy="controllerRef.cameraY"
                 input-type="number"
                 step="0.1"
                 style="min-width: 100px"
               />
               <span>, </span>
               <CdxTextInput
-                v-model="cameraZ"
+                v-model.lazy="controllerRef.cameraZ"
                 input-type="number"
                 step="0.1"
                 style="min-width: 100px"
               />
               <span>)</span>
             </div>
-            <div
-              :style="{
-                display: 'flex',
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: '.5rem',
-              }"
-            >
-              <span>{{ t('blockStructureRenderer.cameraSetting.origin') }} (</span>
+            <div class="flex flex-row items-center gap-2">
+              <span>{{ t('blockStructureRenderer.camera.direction') }} (</span>
               <CdxTextInput
-                v-model="cameraCenterX"
+                v-model.lazy="controllerRef.pitch"
                 input-type="number"
                 step="0.1"
                 style="min-width: 100px"
               />
               <span>, </span>
               <CdxTextInput
-                v-model="cameraCenterY"
-                input-type="number"
-                step="0.1"
-                style="min-width: 100px"
-              />
-              <span>, </span>
-              <CdxTextInput
-                v-model="cameraCenterZ"
+                v-model.lazy="controllerRef.yaw"
                 input-type="number"
                 step="0.1"
                 style="min-width: 100px"
@@ -692,100 +481,67 @@ onMounted(() => {
             </div>
           </div>
         </div>
-        <CdxField v-if="orthographic" style="margin-bottom: 0.5em">
+        <CdxField v-if="controllerRef.isOrthographic" style="margin-bottom: 0.5em">
           <CdxTextInput
             id="cameraZoom"
-            v-model="cameraZoom"
+            v-model.lazy="controllerRef.zoom"
             input-type="number"
             :min="0.1"
             :max="100"
             step="0.1"
           />
-          <template #label>
-            {{ t('blockStructureRenderer.cameraZoom') }}
-          </template>
+          <template #label>{{ t('blockStructureRenderer.camera.zoom') }}</template>
         </CdxField>
         <CdxField v-else style="margin-bottom: 0.5em">
           <CdxTextInput
             id="cameraFOV"
-            v-model="cameraFOV"
+            v-model.lazy="controllerRef.fov"
             input-type="number"
             :min="30"
             :max="110"
             step="1"
           />
-          <template #label>
-            {{ t('blockStructureRenderer.cameraFOV') }}
-          </template>
+          <template #label>{{ t('blockStructureRenderer.camera.fov') }}</template>
         </CdxField>
-        <CdxButton @click="resetCamera">
-          {{ t('blockStructureRenderer.resetCamera') }}
+        <CdxButton @click="controllerRef.reset">
+          {{ t('blockStructureRenderer.camera.reset') }}
         </CdxButton>
       </BsrPopup>
       <BsrPopup :name="t('blockStructureRenderer.optionsExport')" :icon="cdxIconShare">
-        <div
-          :style="{
-            display: 'flex',
-            flexDirection: 'row',
-            flexWrap: 'wrap',
-            gap: '.5rem',
-          }"
-        >
+        <div class="flex flex-col flex-wrap gap-2">
           <CdxButton @click="saveRenderedImage">
             <CdxIcon :icon="cdxIconCut" />
-            {{ t('blockStructureRenderer.saveImage') }}
+            {{ t('blockStructureRenderer.export.image') }}
           </CdxButton>
-          <CdxButton @click="saveStructureFile">
-            {{ t('blockStructureRenderer.saveStructureFile') }}
+          <CdxButton @click="saveFile(structure.saveAsStructureFile())">
+            {{ t('blockStructureRenderer.export.structure') }}
           </CdxButton>
-          <CdxButton @click="saveLitematic">
-            {{ t('blockStructureRenderer.saveLitematic') }}
+          <CdxButton @click="saveFile(structure.saveAsLitematic())">
+            {{ t('blockStructureRenderer.export.litematic') }}
+          </CdxButton>
+        </div>
+      </BsrPopup>
+      <BsrPopup v-if="DEBUG_MODE" name="Debug" :icon="cdxIconLightbulb">
+        <div class="flex flex-col gap-2 items-start">
+          <CdxCheckbox v-model="showAtlas"> Show Atlas </CdxCheckbox>
+          <CdxCheckbox v-model="debugChunkRange"> Debug Chunk Range </CdxCheckbox>
+          <CdxButton
+            @click="
+              exportTextureToFile(renderer!, lightmapUpdater.lightmap, 16, 16, 'lightmap.png')
+            "
+          >
+            Export lightmap
+          </CdxButton>
+          <CdxButton
+            @click="exportFramebufferToFile(renderer!, scene, controllerRef.camera, 'fb.png')"
+          >
+            Export framebuffer
+          </CdxButton>
+          <CdxButton @click="console.warn(`avg sort time: ${chunkRenderer.sortTime.value}ms`)">
+            Display Sort Time
           </CdxButton>
         </div>
       </BsrPopup>
     </div>
-    <div
-      v-if="loaded"
-      ref="drag-tooltip"
-      class="dark"
-      style="
-        background-color: var(--background-color-base, #fff);
-        border: 1px solid var(--border-color-base, #a2a9b1);
-        border-radius: 4px;
-        padding: 6px;
-      "
-      :style="{ ...floatingStyles, display: tooltipOpen ? 'block' : 'none' }"
-    >
-      {{ t('blockStructureRenderer.dragTooltip') }}
-    </div>
-    <Transition>
-      <div
-        v-if="loaded && showHelp"
-        style="
-          position: absolute;
-          top: 0;
-          right: 0;
-          width: 100%;
-          background-color: #000000aa;
-          color: white;
-          text-align: center;
-          padding: 0.5em;
-        "
-      >
-        {{ t('blockStructureRenderer.controlHelp') }}
-      </div>
-    </Transition>
   </div>
 </template>
-
-<style>
-.v-enter-active,
-.v-leave-active {
-  transition: opacity 0.5s ease;
-}
-
-.v-enter-from,
-.v-leave-to {
-  opacity: 0;
-}
-</style>
