@@ -1,1 +1,26 @@
-{}
+{
+  "randomTickTable.title": "Tabela aleatória de referência de tiques",
+  "randomTickTable.rts": "randomTickSpeed",
+  "randomTickTable.rts.explain": "Valor de /gamerule randomTickSpeed (por padrão, é 3)",
+  "randomTickTable.targetItems": "Itens-alvo",
+  "randomTickTable.useCropCount": "Usar contagem de plantios",
+  "randomTickTable.cropCount": "Plantios crescendo",
+  "randomTickTable.note": "Os valores medianos marcados ≈ são aproximações numéricas — não há uma fórmula exata para a distribuição binomial negativa. As medianas exatas são apresentadas sem o símbolo ≈ para mecânicas de estágio único.\nOs tempos de crescimento assumem condições ideais, salvo indicação em contrário.",
+  "randomTickTable.edit": "Para editar esta página, vá para Predefinição:Tabela de tiques aleatórios, onde os dados em JSON são armazenados.",
+  "randomTickTable.approx": "≈{value}",
+  "randomTickTable.na": "—",
+  "randomTickTable.and": "e",
+  "randomTickTable.oxfordComma": ",",
+  "randomTickTable.unit.gt": ">",
+  "randomTickTable.unit.s": "seg",
+  "randomTickTable.unit.m": "min",
+  "randomTickTable.unit.h": "h",
+  "randomTickTable.col.block": "Bloco/mecânica",
+  "randomTickTable.col.avgPerAction": "Tempo médio por ação",
+  "randomTickTable.col.avgTotal": "Crescimento médio total",
+  "randomTickTable.col.medianTotal": "Mediana de crescimento total",
+  "randomTickTable.col.avgDrops": "Média de drops/colheita",
+  "randomTickTable.col.avgTimeForItems": "Tempo médio para {n} item | Tempo médio para {n} itens",
+  "randomTickTable.col.avgTimeForItemsWithCrops": "Tempo médio para {n} item ({crops} plantio) | Tempo médio para {n} itens ({crops} plantios)",
+  "randomTickTable.col.notes": "Notas"
+}

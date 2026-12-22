@@ -1,4 +1,9 @@
 {
+  "armorColor.multiCraft": "Permitir múltiplas etapas de fabricação",
+  "armorColor.craftHelp": "Comece com uma armadura sem tingimento. Para cada fileira, fabrique a armadura do passo anterior com todos os corantes exibidos juntos.",
+  "armorColor.minimumDyes": "Corantes mínimos: {count}",
+  "armorColor.calculating": "Calculando a receita do corante…",
+  "armorColor.error": "Não foi possível carregar a receita do corante. Tente novamente.",
   "armorColor.title": "Calcular a sequência de corantes para uma cor na {type}",
   "armorColor.java": "Edição Java",
   "armorColor.bedrock": "Edição Bedrock",

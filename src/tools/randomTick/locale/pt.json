@@ -1,1 +1,21 @@
-{}
+{
+  "randomTick.growth.title": "Calculadora de crescimento por tique aleatório",
+  "randomTick.growth.rts": "randomTickSpeed",
+  "randomTick.growth.rts.explain": "Valor de /gamerule randomTickSpeed (por padrão, é 3)",
+  "randomTick.growth.stages": "Estágios de crescimento",
+  "randomTick.growth.chance": "Chance de crescimento em %",
+  "randomTick.growth.chance.explain": "A probabilidade de um bloco atualizado realmente avançar um estágio",
+  "randomTick.growth.drops": "Média de drops/colheita",
+  "randomTick.growth.drops.explain": "O número médio de itens largados por colheita",
+  "randomTick.growth.stackSize": "Tamanho da pilha",
+  "randomTick.growth.metric": "Sistema métrico",
+  "randomTick.growth.ticks": "Tiques de jogo",
+  "randomTick.growth.realTime": "Tempo real (20 TPS)",
+  "randomTick.growth.avgPerStage": "Tempo médio por estágio",
+  "randomTick.growth.avgTotal": "Tempo médio de crescimento total",
+  "randomTick.growth.medianTotal": "Mediana do tempo de crescimento total",
+  "randomTick.growth.medianExplain": "O valor foi numericamente aproximado a partir da função de distribuição acumulativa da binomial negativa; não há uma fórmula exata para sua mediana.",
+  "randomTick.growth.harvestsForStack": "Colheitas necessárias para uma pilha de {n}",
+  "randomTick.growth.avgTimeForStack": "Tempo médio para uma pilha de {n}",
+  "randomTick.growth.optimalNote": "A chance de crescimento assume condições ideais (como terra arada hidratada, linhas alternadas etc.), salvo indicação em contrário."
+}
